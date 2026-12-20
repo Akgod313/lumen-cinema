@@ -1,3 +1,4 @@
+import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
 import {
   ChevronLeft,
@@ -179,7 +180,7 @@ export function Movies({
                   (s) =>
                     s.movieId === f.id &&
                     (!format || s.hall.format === format) &&
-                    s.sold < s.hall.rows * s.hall.cols,
+                    s.sold < capacity(s.hall),
                 )
               : undefined;
             return (

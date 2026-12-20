@@ -1,12 +1,15 @@
+import { ImportHall } from "./ImportHall";
+import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, FileUp } from "lucide-react";
 import { api, message, type Result } from "@/lib/api";
 import { money, formats } from "@/lib/catalog";
 import type { Hall } from "@/server/schema";
 import { Modal, Notice, Select } from "../UI";
 
 export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
+  const [importing, setImporting] = useState(false);
   const [target, setTarget] = useState<Hall | "new" | null>(null);
   const [cols, columns] = useState(12),
     [rows, changeRows] = useState(8);
@@ -24,7 +27,11 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
       else if (target) await api.admin.remove.mutate({ id: target.id });
     },
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["overview"] });
+      await Promise.all(
+        ["overview", "program"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
       setTarget(null);
     },
   });
@@ -39,11 +46,17 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
         <h1>
           Cinema halls <span className="mono">{data.rooms.length}</span>
         </h1>
-        <button className="primary" onClick={() => open("new")}>
-          <Plus size={19} />
-          Add hall
-        </button>
+        <div className="hall-actions">
+          <button className="secondary" onClick={() => setImporting(true)}>
+            <FileUp size={17} /> Import plan
+          </button>
+          <button className="primary" onClick={() => open("new")}>
+            <Plus size={19} />
+            Add hall
+          </button>
+        </div>
       </div>
+      {importing && <ImportHall close={() => setImporting(false)} />}
       <div className="hall-register panel">
         {data.rooms.map((h) => {
           const count = data.results
@@ -59,7 +72,10 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
               </div>
               <div>
                 <p className="mono">
-                  {h.rows} × {h.cols} · {h.rows * h.cols} seats
+                  {h.layout
+                    ? h.rows + " rows · Imported"
+                    : h.rows + " × " + h.cols}{" "}
+                  · {capacity(h)} seats
                 </p>
                 <p className="hint">
                   {count

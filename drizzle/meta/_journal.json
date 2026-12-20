@@ -8,6 +8,13 @@
       "when": 1797691497951,
       "tag": "0000_nebulous_kitty_pryde",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797767827838,
+      "tag": "0001_natural_joseph",
+      "breakpoints": true
     }
   ]
 }

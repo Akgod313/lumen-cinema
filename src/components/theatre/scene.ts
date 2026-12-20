@@ -318,75 +318,111 @@ export class TheatreScene {
       );
       this.text("S C R E E N", [0, 0.035, 0.85], "#e7eaf2", 0.37);
     }
-    const tiers = Array.from({ length: r.rows }, (_, i) => i);
-    if (from.z > r.back) tiers.reverse();
-    for (const i of tiers) {
-      const y = i * r.rise,
-        z = r.front + i * r.depth;
-      const z0 = z - r.depth / 2,
-        z1 = i === r.rows - 1 ? end : z + r.depth / 2;
-      if (from.z < z0 && i > 0)
-        this.poly(
-          [
-            [-x, y - r.rise, z0],
-            [-x, y, z0],
-            [x, y, z0],
-            [x, y - r.rise, z0],
-          ],
-          "#101119",
-        );
-      for (const u of [-x, x]) {
-        if (u * from.x > x * x)
-          this.poly(
-            [
-              [u, 0, z0],
-              [u, y, z0],
-              [u, y, z1],
-              [u, 0, z1],
-            ],
-            "#0d0e17",
-          );
-      }
+    if (r.custom) {
+      // A continuous rake keeps staggered and fanned seating on the floor.
       this.poly(
         [
-          [-x, y, z0],
-          [x, y, z0],
-          [x, y, z1],
-          [-x, y, z1],
+          [-x, 0, r.front],
+          [x, 0, r.front],
+          [x, top, r.back],
+          [-x, top, r.back],
         ],
-        i % 2 ? "#222226" : "#1F1F24",
+        "#222226",
       );
-      for (const u of r.lights) {
-        this.poly(
-          [
-            [u - 0.48, y, z0],
-            [u + 0.48, y, z0],
-            [u + 0.48, y, z1],
-            [u - 0.48, y, z1],
-          ],
-          "#303038",
-        );
-        for (const step of [z0, z])
+      this.poly(
+        [
+          [-x, top, r.back],
+          [x, top, r.back],
+          [x, top, end],
+          [-x, top, end],
+        ],
+        "#222226",
+      );
+      if (!seated)
+        for (let i = 0; i < r.rows; i++) {
+          const row = r.seats.filter((s) => s.r === i);
+          for (const sign of [-1, 1]) {
+            const edge = sign === -1 ? row[0] : row[row.length - 1];
+            if (sign * from.x >= -x)
+              this.text(
+                rowName(i),
+                [sign * (r.span / 2 + 0.65), edge.y + 0.24, edge.z],
+                "#D9D9D9",
+                0.41,
+              );
+          }
+        }
+    } else {
+      const tiers = Array.from({ length: r.rows }, (_, i) => i);
+      if (from.z > r.back) tiers.reverse();
+      for (const i of tiers) {
+        const y = i * r.rise,
+          z = r.front + i * r.depth;
+        const z0 = z - r.depth / 2,
+          z1 = i === r.rows - 1 ? end : z + r.depth / 2;
+        if (from.z < z0 && i > 0)
           this.poly(
             [
-              [u - 0.38, y, step],
-              [u + 0.38, y, step],
-              [u + 0.38, y, step + 0.03],
-              [u - 0.38, y, step + 0.03],
+              [-x, y - r.rise, z0],
+              [-x, y, z0],
+              [x, y, z0],
+              [x, y - r.rise, z0],
             ],
-            "#A1A1A6",
+            "#101119",
           );
-      }
-      if (!seated)
-        for (const sign of [-1, 1]) {
-          if (sign * from.x < -x) continue;
-          this.text(
-            rowName(i),
-            [sign * (r.span / 2 + 0.65), y + 0.24, z],
-            "#e2e6ef",
-            0.41,
-          );
+        for (const u of [-x, x]) {
+          if (u * from.x > x * x)
+            this.poly(
+              [
+                [u, 0, z0],
+                [u, y, z0],
+                [u, y, z1],
+                [u, 0, z1],
+              ],
+              "#0d0e17",
+            );
         }
+        this.poly(
+          [
+            [-x, y, z0],
+            [x, y, z0],
+            [x, y, z1],
+            [-x, y, z1],
+          ],
+          i % 2 ? "#222226" : "#1F1F24",
+        );
+        for (const u of r.lights) {
+          this.poly(
+            [
+              [u - 0.48, y, z0],
+              [u + 0.48, y, z0],
+              [u + 0.48, y, z1],
+              [u - 0.48, y, z1],
+            ],
+            "#303038",
+          );
+          for (const step of [z0, z])
+            this.poly(
+              [
+                [u - 0.38, y, step],
+                [u + 0.38, y, step],
+                [u + 0.38, y, step + 0.03],
+                [u - 0.38, y, step + 0.03],
+              ],
+              "#A1A1A6",
+            );
+        }
+        if (!seated)
+          for (const sign of [-1, 1]) {
+            if (sign * from.x < -x) continue;
+            this.text(
+              rowName(i),
+              [sign * (r.span / 2 + 0.65), y + 0.24, z],
+              "#e2e6ef",
+              0.41,
+            );
+          }
+      }
     }
     // Depth follows the current view direction, not row number. All rows
     // are available in every direction, even when looking over a shoulder.
@@ -503,9 +539,12 @@ export class TheatreScene {
     const booked = this.booked.has(id),
       active = this.selected.has(id),
       hover = this.hover === id && !booked;
+    const cos = Math.cos(seat.angle),
+      sin = Math.sin(seat.angle);
+    const localZ = (eye.z - z) * cos - (eye.x - x) * sin;
     const seated = !!this.rig.seat,
-      front = eye.z < z + 0.21,
-      right = eye.x > x;
+      front = localZ < 0.21,
+      right = (eye.x - x) * cos + (eye.z - z) * sin > 0;
     const { high, mid, low, edge, rim } = seatMaterial(
       booked ? "booked" : active ? "selected" : hover ? "hover" : "available",
       this.room.screen,
@@ -515,7 +554,11 @@ export class TheatreScene {
     );
     const face = (a: V, b: V, c: V, d: V, paint: Surface, curve = 0) =>
       this.poly(
-        [a, b, c, d].map(([u, v, w]) => [x + u, y + v, z + w]),
+        [a, b, c, d].map(([u, v, w]) => [
+          x + u * cos - w * sin,
+          y + v,
+          z + u * sin + w * cos,
+        ]),
         paint,
         scale * curve,
       );
@@ -539,7 +582,7 @@ export class TheatreScene {
         far = cz - d / 2,
         near = cz + d / 2;
       const u = right ? r : l,
-        t = eye.z < z + cz ? far : near;
+        t = localZ < cz ? far : near;
       face(
         [u, cy, far],
         [u, up, far],
@@ -625,7 +668,7 @@ export class TheatreScene {
       const labelZ = sideView ? -0.12 : front ? 0.095 : 0.4;
       this.text(
         id,
-        [x, y + (sideView ? 0.46 : 0.735), z + labelZ],
+        [x - labelZ * sin, y + (sideView ? 0.46 : 0.735), z + labelZ * cos],
         booked ? "#D9D9D9" : "#0D0D0F",
         0.294,
       );

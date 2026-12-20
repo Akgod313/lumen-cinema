@@ -280,3 +280,59 @@ test("each camera position matches its tier and completes the return to overview
     assert.ok(rig.camera.position.distanceTo(home) < 1e-6);
   }
 });
+
+test("imported halls only sell seats present on the approved drawing", async (t) => {
+  const { admin, user, guest, close } = await setup();
+  t.after(close);
+  const layout = [4, 26, 6].map((n, r) =>
+    Array.from({ length: n }, (_, c): [number, number] => [
+      100 * c + (c > 2 ? 150 : 0),
+      r * 160,
+    ]),
+  );
+  const input = {
+    name: "Fan theatre",
+    format: "2D" as const,
+    price: 250,
+    rows: 3,
+    cols: 26,
+    layout,
+  };
+  await assert.rejects(user.admin.add(input), { code: "FORBIDDEN" });
+  await assert.rejects(admin.admin.add({ ...input, layout: undefined }), {
+    code: "BAD_REQUEST",
+  });
+  await assert.rejects(admin.admin.add({ ...input, rows: 4 }), {
+    code: "BAD_REQUEST",
+  });
+  await assert.rejects(
+    admin.admin.add({
+      ...input,
+      layout: [
+        [
+          [0, 0],
+          [3, 5],
+        ],
+        ...layout.slice(1),
+      ],
+    }),
+    { code: "BAD_REQUEST" },
+  );
+  const hall = await admin.admin.add(input);
+  const show = (await guest.program()).shows.find(
+    (s) => s.hall.id === hall.id,
+  )!;
+  assert.deepEqual(show.hall.layout, layout);
+  assert.equal(roomGeometry(show.hall).seats.length, 36);
+  const key = { hallId: hall.id, start: show.start };
+  await assert.rejects(user.book({ ...key, seats: ["B26", "A5"] }), {
+    code: "BAD_REQUEST",
+  });
+  assert.deepEqual(await guest.seats(key), []);
+  const ticket = await user.book({ ...key, seats: ["B26", "A4"] });
+  assert.deepEqual(ticket.seats, ["A4", "B26"]);
+  assert.deepEqual((await user.tickets())[0].hall.layout, layout);
+  await assert.rejects(admin.admin.remove({ id: hall.id }), {
+    code: "CONFLICT",
+  });
+});

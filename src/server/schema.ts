@@ -1,3 +1,4 @@
+import type { Plan } from "../lib/seatPlan";
 import {
   sqliteTable,
   text,
@@ -34,6 +35,7 @@ export const halls = sqliteTable(
     format: text({ enum: ["IMAX", "Dolby Atmos", "2D"] }).notNull(),
     price: integer().notNull(),
     rotation: integer().notNull(),
+    layout: text({ mode: "json" }).$type<Plan>(),
   },
   (t) => [uniqueIndex("hall_name").on(sql`lower(${t.name})`)],
 );
@@ -66,6 +68,8 @@ export const settings = sqliteTable("settings", {
   key: text().primaryKey(),
   value: text().notNull(),
 });
-export type Hall = typeof halls.$inferSelect;
+export type Hall = Omit<typeof halls.$inferSelect, "layout"> & {
+  layout?: Plan | null;
+};
 export type PublicUser = Omit<typeof users.$inferSelect, "password">;
 export type Admission = typeof admissions.$inferSelect;

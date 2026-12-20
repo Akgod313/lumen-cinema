@@ -1,3 +1,4 @@
+import { planError } from "../lib/seatPlan";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq, desc, sql, asc } from "drizzle-orm";
 import { z } from "zod";
@@ -76,7 +77,22 @@ const showKey = z.object({
 const hallInput = z.object({
   name: z.string().trim().min(2).max(55),
   rows: z.number().int().min(3).max(14),
-  cols: z.number().int().min(4).max(20),
+  cols: z.number().int().min(4).max(40),
+  layout: z
+    .array(
+      z
+        .array(
+          z.tuple([
+            z.number().int().min(0).max(6000),
+            z.number().int().min(0).max(4000),
+          ]),
+        )
+        .min(1)
+        .max(40),
+    )
+    .min(3)
+    .max(14)
+    .optional(),
   format: z.enum(formats),
   price: z.number().int().min(50).max(5000),
 });
@@ -311,6 +327,9 @@ export const appRouter = t.router({
       ),
     ),
     add: admin.input(hallInput).mutation(async ({ ctx, input }) => {
+      const problem = planError(input);
+      if (problem)
+        throw new TRPCError({ code: "BAD_REQUEST", message: problem });
       const room = { ...input, id: crypto.randomUUID(), rotation: 0 };
       const result = await query(
         ctx.db,

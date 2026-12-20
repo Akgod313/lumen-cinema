@@ -100,6 +100,7 @@ export const rowName = (r: number) => String.fromCharCode(65 + r);
 export const label = (row: number, col: number) => rowName(row) + (col + 1);
 export const showId = (hall: string, start: number) => hall + "_" + start;
 export const allSeats = (hall: Hall) =>
+  hall.layout?.flatMap((row, r) => row.map((_, c) => label(r, c))) ??
   Array.from({ length: hall.cols * hall.rows }, (_, i) =>
     label(Math.floor(i / hall.cols), i % hall.cols),
   );

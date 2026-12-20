@@ -1,3 +1,4 @@
+import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -368,7 +369,7 @@ function Breakdown({
             <h3>{filmById(active.movieId).title}</h3>
             <p className="muted">
               {bookingCount} {bookingCount === 1 ? "booking" : "bookings"} ·{" "}
-              {rows.length} / {room.rows * room.cols} seats sold ·{" "}
+              {rows.length} / {capacity(room)} seats sold ·{" "}
               {money(rows.reduce((n, t) => n + t.price, 0))}
             </p>
           </div>

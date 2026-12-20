@@ -1,5 +1,7 @@
 import {
   Box3,
+  Matrix4,
+  Ray,
   Raycaster,
   Vector2,
   Vector3,
@@ -13,7 +15,8 @@ import type { Room, Seat } from "./layout";
 export class SeatPicker {
   private ray = new Raycaster();
   private point = new Vector3();
-  private boxes: { seat: Seat; parts: Box3[] }[];
+  private local = new Ray();
+  private boxes: { seat: Seat; parts: Box3[]; inverse: Matrix4 }[];
   constructor(room: Room) {
     this.boxes = room.seats.map((seat) => {
       const origin = new Vector3(seat.x, seat.y, seat.z);
@@ -25,22 +28,31 @@ export class SeatPicker {
         new Vector3(-0.45, 0.09, -0.44),
         new Vector3(0.45, 0.61, 0.37),
       );
-      return { seat, parts: [back.translate(origin), base.translate(origin)] };
+      return {
+        seat,
+        parts: [back, base],
+        inverse: new Matrix4()
+          .makeRotationY(-seat.angle)
+          .setPosition(origin)
+          .invert(),
+      };
     });
   }
   pick(camera: PerspectiveCamera, x: number, y: number) {
     this.ray.setFromCamera(new Vector2(x, y), camera);
     let nearest = Infinity,
       hit: Seat | undefined;
-    for (const { seat, parts } of this.boxes)
+    for (const { seat, parts, inverse } of this.boxes) {
+      this.local.copy(this.ray.ray).applyMatrix4(inverse);
       for (const box of parts) {
-        if (!this.ray.ray.intersectBox(box, this.point)) continue;
-        const distance = this.point.distanceToSquared(camera.position);
+        if (!this.local.intersectBox(box, this.point)) continue;
+        const distance = this.point.distanceToSquared(this.local.origin);
         if (distance < nearest) {
           nearest = distance;
           hit = seat;
         }
       }
+    }
     return hit;
   }
 }

@@ -26,6 +26,7 @@ test("full seat labels match exactly even if a reference contains that label", (
 test("analytics count physical seats once and include empty shows but exclude history", () => {
   const small = {
     id: "a",
+    layout: null,
     name: "Studio",
     rows: 5,
     cols: 8,

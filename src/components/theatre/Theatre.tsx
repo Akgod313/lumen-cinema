@@ -1,3 +1,4 @@
+import { planSize, seatSlope, type Plan } from "../../lib/seatPlan";
 import { useRef, useEffect, useState, useMemo } from "react";
 import {
   Plus,
@@ -301,13 +302,15 @@ export function Theatre(props: Props) {
             }
           }}
         />
-        {activeMap && (
-          <SeatMap
-            hall={hall}
-            taken={taken}
-            selected={selected}
-            toggle={choose}
-          />
+        {map && (
+          <div hidden={!activeMap}>
+            <SeatMap
+              hall={hall}
+              taken={taken}
+              selected={selected}
+              toggle={choose}
+            />
+          </div>
         )}
         {!activeMap && (
           <>
@@ -439,6 +442,15 @@ function SeatMap({
   selected,
   toggle,
 }: Pick<Props, "hall" | "taken" | "selected" | "toggle">) {
+  if (hall.layout)
+    return (
+      <PlanMap
+        layout={hall.layout}
+        selected={selected}
+        taken={taken}
+        toggle={toggle}
+      />
+    );
   const gaps = aisleAfter(hall.cols);
   return (
     <div className="seatmap">
@@ -465,6 +477,66 @@ function SeatMap({
             <span>{rowName(r)}</span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function PlanMap({
+  layout,
+  taken,
+  selected,
+  toggle,
+}: Pick<Props, "taken" | "selected" | "toggle"> & { layout: Plan }) {
+  const [zoom, setZoom] = useState(false);
+  const { width, height } = planSize(layout);
+  const w = width + 1.3,
+    h = height + 1.3;
+  return (
+    <div className="drawing-map">
+      <div className="map-tools">
+        <span className="mono">Screen</span>
+        <button className="secondary" onClick={() => setZoom(!zoom)}>
+          {zoom ? "Fit map" : "Enlarge map"}
+        </button>
+      </div>
+      <div className="map-window">
+        <div
+          className="map-sheet"
+          style={{
+            aspectRatio: w + "/" + h,
+            width: zoom ? w * 38 : "min(100%, " + (w / h) * 95 + "cqh)",
+          }}
+        >
+          {layout.map((row, r) =>
+            row.map(([x, y], c) => {
+              const id = label(r, c);
+              return (
+                <button
+                  key={id}
+                  aria-label={"Seat " + id}
+                  title={id}
+                  disabled={taken.includes(id)}
+                  aria-pressed={selected.includes(id)}
+                  onClick={() => toggle(id)}
+                  style={{
+                    left: (x + 65) / w + "%",
+                    top: (y + 65) / h + "%",
+                    width: 83 / w + "%",
+                    height: 76 / h + "%",
+                    transform:
+                      "translate(-50%,-50%) rotate(" +
+                      seatSlope(row, c) +
+                      "rad)",
+                    fontSize: Math.min(14, Math.floor(350 / w)) + "px",
+                  }}
+                >
+                  <span>{id}</span>
+                </button>
+              );
+            }),
+          )}
+        </div>
       </div>
     </div>
   );

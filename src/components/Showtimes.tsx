@@ -1,3 +1,4 @@
+import { capacity, planSize } from "@/lib/seatPlan";
 import { useState } from "react";
 import { ChevronLeft, MapPin } from "lucide-react";
 import { date, time, money, filmById, type Film } from "@/lib/catalog";
@@ -49,7 +50,7 @@ export function Showtimes({
           <p className="muted">
             {film
               ? `English · ${film.certificate} · ${film.duration} · ${film.genre.join(", ")}`
-              : `Bengaluru · ${room?.format} · ${room!.rows * room!.cols} seats`}
+              : `Bengaluru · ${room?.format} · ${capacity(room!)} seats`}
           </p>
         </div>
       </div>
@@ -102,14 +103,14 @@ export function Showtimes({
                   <button
                     key={s.id}
                     className="slot"
-                    disabled={s.sold >= s.hall.rows * s.hall.cols}
+                    disabled={s.sold >= capacity(s.hall)}
                     onClick={() => choose(s, format)}
                   >
                     <span>{time(s.start)}</span>
                     <small>
-                      {s.sold >= s.hall.rows * s.hall.cols
+                      {s.sold >= capacity(s.hall)
                         ? "Sold out"
-                        : s.hall.rows * s.hall.cols - s.sold + " available"}
+                        : capacity(s.hall) - s.sold + " available"}
                     </small>
                   </button>
                 ))}
@@ -154,7 +155,7 @@ export function Cinemas({
             <p className="eyebrow mb-2">{h.format}</p>
             <h3>{h.name}</h3>
             <p className="muted mono mt-1">
-              {h.rows * h.cols} seats · {money(h.price)} per seat
+              {capacity(h)} seats · {money(h.price)} per seat
             </p>
             <button
               className="secondary mt-6"
@@ -172,6 +173,7 @@ export function Cinemas({
 
 // A small engraving of each hall using its actual seat count.
 function Auditorium({ hall }: { hall: Hall }) {
+  const width = hall.layout ? planSize(hall.layout).width : 0;
   const screen =
     hall.format === "IMAX" ? 188 : hall.format === "2D" ? 128 : 158;
   return (
@@ -214,6 +216,23 @@ function Auditorium({ hall }: { hall: Hall }) {
             transform={`translate(0 ${84 + (row * 50) / hall.rows}) scale(${1 + (row * 0.78) / hall.rows})`}
           >
             {Array.from({ length: hall.cols }, (_, col) => {
+              if (hall.layout) {
+                const point = hall.layout[row][col];
+                if (!point) return null;
+                const x = ((point[0] / 100 - width / 2) * 187) / (1 + width);
+                return (
+                  <rect
+                    key={col}
+                    x={x - pitch * 0.38}
+                    y={0}
+                    width={pitch * 0.76}
+                    height="9"
+                    rx="1"
+                    fill="var(--bg-surface)"
+                    strokeWidth=".75"
+                  />
+                );
+              }
               const x = (col - (hall.cols - 1) / 2) * pitch;
               return (
                 <rect

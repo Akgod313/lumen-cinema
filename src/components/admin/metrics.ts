@@ -1,3 +1,4 @@
+import { capacity } from "../../lib/seatPlan";
 import type { Result } from "@/lib/api";
 import { date, showId } from "@/lib/catalog";
 
@@ -27,7 +28,7 @@ export function programmeMetrics({ rooms, upcoming, results }: OverviewData) {
     movies.set(show.movieId, movie);
     for (const target of [overall, halls.get(show.hall.id)!, movie]) {
       target.shows++;
-      target.capacity += show.hall.rows * show.hall.cols;
+      target.capacity += capacity(show.hall);
       target.sold += sale?.count ?? 0;
       target.bookings += sale?.bookings ?? 0;
       target.revenue += sale?.revenue ?? 0;
@@ -39,7 +40,7 @@ export function programmeMetrics({ rooms, upcoming, results }: OverviewData) {
     overall,
     halls,
     days,
-    seats: rooms.reduce((n, h) => n + h.rows * h.cols, 0),
+    seats: rooms.reduce((n, h) => n + capacity(h), 0),
     movies: [...movies].sort((a, b) => b[1].revenue - a[1].revenue),
   };
 }
