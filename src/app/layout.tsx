@@ -17,22 +17,23 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             signUpUrl="/sign-up"
             appearance={{
               variables: {
-                colorPrimary: "#efc685",
-                colorPrimaryForeground: "#261607",
-                colorBackground: "#20181a",
-                colorForeground: "#fff5e7",
-                colorMutedForeground: "#d1bfb5",
-                colorInput: "#130e10",
-                colorInputForeground: "#fff5e7",
-                colorNeutral: "#f2dfd0",
-                fontFamily: "Manrope, sans-serif",
-                borderRadius: "12px",
+                colorPrimary: "#4DFFBC",
+                colorPrimaryForeground: "#0D0D0F",
+                colorBackground: "#161619",
+                colorForeground: "#F2F2F2",
+                colorMutedForeground: "#A1A1A6",
+                colorInput: "#0E0E10",
+                colorInputForeground: "#F2F2F2",
+                colorDanger: "#FF4D4D",
+                colorNeutral: "#D9D9D9",
+                fontFamily: "Space, sans-serif",
+                borderRadius: "4px",
               },
               elements: {
-                cardBox: { border: "1px solid #dfb98452" },
+                cardBox: { border: "1px solid #2A2A30" },
                 headerTitle: {
-                  fontFamily: "Cormorant, Georgia, serif",
-                  fontSize: "2rem",
+                  fontFamily: "Space, sans-serif",
+                  fontSize: "1.5rem",
                 },
               },
             }}

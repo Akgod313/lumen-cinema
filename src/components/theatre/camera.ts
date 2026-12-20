@@ -9,6 +9,21 @@ const { degToRad, radToDeg, clamp, euclideanModulo } = MathUtils;
 // continuous across north, even on repeated turns in either direction.
 const wrap = (degrees: number) => euclideanModulo(degrees + 180, 360) - 180;
 
+// Invert the time coordinate, then sample cubic-bezier(.22, 1, .36, 1).
+export function previewEase(time: number) {
+  if (time <= 0 || time >= 1) return MathUtils.clamp(time, 0, 1);
+  let low = 0,
+    high = 1;
+  for (let i = 0; i < 18; i++) {
+    const t = (low + high) / 2,
+      u = 1 - t;
+    const x = 3 * u * u * t * 0.22 + 3 * u * t * t * 0.36 + t * t * t;
+    if (x < time) low = t;
+    else high = t;
+  }
+  return 1 - (1 - (low + high) / 2) ** 3;
+}
+
 export class SeatCamera {
   camera = new PerspectiveCamera(35, 1, 0.04, 400);
   private goal = new PerspectiveCamera();
@@ -27,7 +42,7 @@ export class SeatCamera {
   }
   resize(aspect: number) {
     this.camera.aspect = aspect;
-    this.update(1);
+    this.update(0);
   }
   select(seat: Seat | undefined, reduced: boolean) {
     if (seat === this.seat) return;
@@ -148,7 +163,7 @@ export class SeatCamera {
     else this.orbitPose();
     this.progress = Math.min(1, this.progress + deltaSeconds / 0.7);
     const t = this.progress,
-      ease = t * t * (3 - 2 * t);
+      ease = previewEase(t);
     this.camera.position.lerpVectors(
       this.from.position,
       this.goal.position,

@@ -2,7 +2,6 @@
 import {
   X,
   ChevronDown,
-  LoaderCircle,
   MapPin,
   Ticket,
   UserRound,
@@ -22,7 +21,7 @@ import type { PublicUser } from "@/server/schema";
 export function Spinner() {
   return (
     <div className="spinner" role="status">
-      <LoaderCircle className="animate-spin" /> Loading…
+      Loading…
     </div>
   );
 }
@@ -86,10 +85,8 @@ export function Modal({
 export function Logo() {
   return (
     <a className="logo" href="/" aria-label="Lumen home">
-      <img width="48" height="42" src="/mark.svg" alt="" />
-      <span>
-        Lumen<small>Cinema</small>
-      </span>
+      <img width="32" height="28" src="/mark.svg?v=7" alt="" />
+      <span>Lumen</span>
     </a>
   );
 }
@@ -128,10 +125,12 @@ export function Header({
     };
   }, []);
   return (
-    <header className="site-header">
+    <header
+      className={"site-header" + (active === "admin" ? " admin-header" : "")}
+    >
       <div className="wrap nav-bar">
         <Logo />
-        <nav>
+        <nav aria-label="Main">
           {(["movies", "cinemas", "tickets"] as const).map((key, i) => (
             <button
               key={key}

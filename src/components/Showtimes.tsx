@@ -92,7 +92,7 @@ export function Showtimes({
               {room && <img src={`/art/${movie.id}.webp`} alt="" />}
               <div className="show-desc">
                 <h3>{film ? hall.name : movie.title}</h3>
-                <p className="muted">
+                <p className="muted mono">
                   {film ? hall.format : movie.duration + " · English"} ·{" "}
                   {money(hall.price)} per seat
                 </p>
@@ -105,7 +105,7 @@ export function Showtimes({
                     disabled={s.sold >= s.hall.rows * s.hall.cols}
                     onClick={() => choose(s, format)}
                   >
-                    {time(s.start)}
+                    <span>{time(s.start)}</span>
                     <small>
                       {s.sold >= s.hall.rows * s.hall.cols
                         ? "Sold out"
@@ -146,14 +146,14 @@ export function Cinemas({
         Bengaluru
       </div>
       <h1>Our cinemas</h1>
-      <p className="muted">Pick a cinema to see what’s playing near you.</p>
+
       <div className="hall-grid">
         {program.rooms.map((h) => (
           <article className="panel room-card venue" key={h.id}>
             <Auditorium hall={h} />
             <p className="eyebrow mb-2">{h.format}</p>
             <h3>{h.name}</h3>
-            <p className="muted mt-1">
+            <p className="muted mono mt-1">
               {h.rows * h.cols} seats · {money(h.price)} per seat
             </p>
             <button
@@ -205,7 +205,7 @@ function Auditorium({ hall }: { hall: Hall }) {
         fill="currentColor"
         fillOpacity=".08"
       />
-      <image href="/mark.svg" x="-14" y="36" width="28" height="24" />
+      <image href="/mark.svg?v=7" x="-14" y="36" width="28" height="24" />
       {Array.from({ length: hall.rows }, (_, row) => {
         const pitch = 187 / hall.cols;
         return (
@@ -224,7 +224,7 @@ function Auditorium({ hall }: { hall: Hall }) {
                   width={pitch * 0.84}
                   height="12"
                   strokeWidth=".75"
-                  fill="var(--velvet)"
+                  fill="var(--bg-surface)"
                 />
               );
             })}

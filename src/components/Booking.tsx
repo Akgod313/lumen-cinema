@@ -115,7 +115,10 @@ export default function Booking({
         <div>
           <h1>Choose your seats</h1>
           <p className="muted">
-            {hall.name} · {hall.format} · {date(start)} · {time(start)} IST
+            {hall.name} · {hall.format}{" "}
+            <span className="mono">
+              {date(start)} · {time(start)} IST
+            </span>
           </p>
         </div>
       </div>
@@ -147,7 +150,7 @@ export default function Booking({
           <Spinner />
         )}
         <aside className="summary panel">
-          <p className="eyebrow mb-4">Your booking</p>
+          <h2>Your booking</h2>
           <div className="summary-film">
             <img src={`/art/${film.id}.webp`} alt="" />
             <div>

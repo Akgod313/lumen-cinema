@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { roomGeometry, eyePosition } from "../src/components/theatre/layout";
-import { SeatCamera } from "../src/components/theatre/camera";
+import { seatMaterial } from "../src/components/theatre/materials";
+import { previewEase, SeatCamera } from "../src/components/theatre/camera";
 import { SeatPicker } from "../src/components/theatre/picking";
 const hall = {
   id: "cinema",
@@ -124,4 +125,37 @@ test("picking uses the rotated 3D chair geometry, including the reverse angle", 
     if (i === 7)
       assert.equal(picker.pick(rig.camera, aisle.x, aisle.y), undefined);
   }
+});
+
+test("preview camera follows the specified curve and finishes at seat eye level", () => {
+  assert.equal(previewEase(0), 0);
+  assert.equal(previewEase(1), 1);
+  // At parameter .5, the cubic maps x = .3425 to y = .875.
+  assert.ok(Math.abs(previewEase(0.3425) - 0.875) < 0.00001);
+  const rig = new SeatCamera(room);
+  rig.resize(1.6);
+  const seat = room.seats[23],
+    start = rig.camera.position.clone();
+  rig.select(seat, false);
+  assert.equal(rig.update(0.7 * 0.3425), true);
+  assert.ok(
+    rig.camera.position.distanceTo(start.lerp(eyePosition(seat), 0.875)) <
+      0.001,
+  );
+  rig.resize(1);
+  assert.equal(rig.update(0.5), false);
+  assert.ok(rig.camera.position.distanceTo(eyePosition(seat)) < 0.0001);
+});
+test("upholstery uses the seat palette and fades away from the screen", () => {
+  const style = (s: Parameters<typeof seatMaterial>[0], z = 8) =>
+    seatMaterial(s, 10, 0, z, false);
+  assert.equal(style("available").base, "#D9D9D9");
+  assert.equal(style("selected").base, "#4DFFBC");
+  assert.equal(style("hover").base, "#FFFFFF");
+  assert.equal(style("booked").base, "#898989");
+  assert.equal(style("booked").roughness, 0.95);
+  assert.ok(
+    parseInt(style("available").low.slice(4)) >
+      parseInt(style("available", 20).low.slice(4)),
+  );
 });

@@ -137,19 +137,29 @@ export function Theatre(props: Props) {
     } else {
       const over = stage.hit(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
       const disabled = !!over && taken.includes(over.id);
-      e.currentTarget.style.cursor = over && !disabled ? "pointer" : "grab";
+      e.currentTarget.style.cursor = disabled
+        ? "not-allowed"
+        : over
+          ? "pointer"
+          : "grab";
+      if (disabled) {
+        if (stage.hover) {
+          stage.hover = "";
+          showHint("");
+          stage.invalidate();
+        }
+        return;
+      }
       if ((over?.id || "") !== stage.hover) {
         stage.hover = over?.id || "";
         showHint(
           over
             ? over.id +
-                (disabled
-                  ? " · Booked"
-                  : selected.includes(over.id)
-                    ? " · Deselect"
-                    : auto
-                      ? " · See view"
-                      : " · Select")
+                (selected.includes(over.id)
+                  ? " · Deselect"
+                  : auto
+                    ? " · See view"
+                    : " · Select")
             : "",
         );
         stage.invalidate();
@@ -185,10 +195,10 @@ export function Theatre(props: Props) {
     >
       <div className="viewer-top">
         {preview ? (
-          <button className="secondary" onClick={overview}>
-            <Move3d size={18} />
-            Full auditorium
-          </button>
+          <div className="eyebrow">
+            <ScanEye size={16} />
+            Seat preview
+          </div>
         ) : (
           <div className="switcher">
             <button aria-pressed={!map} onClick={() => setMap(false)}>
@@ -203,8 +213,8 @@ export function Theatre(props: Props) {
         )}
         {metrics ? (
           <div className="view-label" aria-live="polite">
-            <b>Seat {preview}</b> · {metrics.distance.toFixed(1)} m ·{" "}
-            {metrics.angle.toFixed(0)}° off centre
+            {metrics.distance.toFixed(1)} m · {metrics.angle.toFixed(0)}° off
+            centre
           </div>
         ) : (
           <div className="legend">
@@ -263,10 +273,11 @@ export function Theatre(props: Props) {
             }
           }}
           onPointerMove={move}
-          onPointerLeave={() => {
+          onPointerLeave={(e) => {
             showHint("");
             if (scene.current) {
               scene.current.hover = "";
+              e.currentTarget.style.cursor = "grab";
               scene.current.invalidate();
             }
           }}
@@ -340,6 +351,20 @@ export function Theatre(props: Props) {
               </button>
             </div>
             {!!hint && <div className="seat-hint">{hint}</div>}
+            {preview && (
+              <div className="seat-hud">
+                <strong className="mono" aria-live="polite">
+                  Row {preview[0]} · Seat {preview.slice(1)}
+                </strong>
+                <button className="secondary" onClick={overview}>
+                  Return to overview
+                </button>
+                <button className="primary" onClick={leaveSeat}>
+                  <Check size={17} />
+                  Confirm seat
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -374,10 +399,6 @@ export function Theatre(props: Props) {
               <button className="secondary" onClick={() => toggle(preview)}>
                 <X size={15} />
                 Remove {preview}
-              </button>
-              <button className="primary" onClick={leaveSeat}>
-                <Check size={17} />
-                Keep {preview}
               </button>
             </div>
           </>

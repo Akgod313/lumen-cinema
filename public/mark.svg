@@ -1,9 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 56" fill="#edc484">
-  <path d="M32 0l4 5-4 37-4-37z"/>
-  <g id="rays">
-    <path d="M26 43 8 16l7-2 13 28zM23 45 2 30l3-8 20 22zM20 48 0 42l1-7 21 11zM29 42 18 9l7-2 6 35z"/>
-    <path d="M9 50h15l6-6-2 9H9z"/>
-  </g>
-  <use href="#rays" transform="translate(64) scale(-1 1)"/>
-  <path d="m32 44 2 7-2 5-2-5z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32" fill="#4DFFBC">
+  <path d="M0 0h7v25h29v7H0z"/>
+  <path d="M11 0h7v14h18v7H11z"/>
+  <path d="M22 0h14v10H22z"/>
 </svg>

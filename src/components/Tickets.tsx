@@ -10,11 +10,11 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
       <div className="pass-main">
         <img src={`/art/${film.id}.webp`} alt="" />
         <div>
-          <span className="status">
+          <span className={t.start > Date.now() ? "status" : "status past"}>
             {t.start > Date.now() ? "Confirmed" : "Past show"}
           </span>
           <h2>{film.title}</h2>
-          <p>
+          <p className="mono">
             {date(t.start)} · {time(t.start)} IST
           </p>
           <p className="muted">
@@ -53,10 +53,8 @@ export function Confirmed({
       <div className="success">
         <Check size={32} />
       </div>
-      <h1>Enjoy the show!</h1>
-      <p className="muted">
-        Booking confirmed. You’ll find this pass in My tickets.
-      </p>
+      <h1>Booking confirmed</h1>
+      <p className="muted">You’ll find this pass in My tickets.</p>
       <Pass ticket={ticket} />
       <div className="flex justify-center gap-3 flex-wrap">
         <button className="secondary" onClick={done}>
@@ -83,14 +81,13 @@ export function MyTickets({
   });
   return (
     <main className="wrap page narrow">
-      <div className="eyebrow">Your visits</div>
       <h1>My tickets</h1>
       <Notice>{message(error)}</Notice>
       {!data && !error && <Spinner />}
       {!data?.length && data && (
         <div className="empty panel">
           <TicketIcon size={42} className="mx-auto mb-4 accent" />
-          <p>Your first movie night starts here.</p>
+
           <p>Your tickets will appear here after you book.</p>
           <button className="primary mt-5" onClick={browse}>
             Browse movies

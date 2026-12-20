@@ -1,3 +1,4 @@
+import { seatMaterial } from "./materials";
 import { SeatPicker } from "./picking";
 import { drawPicture } from "./screen";
 import { Vector3 } from "three";
@@ -16,7 +17,16 @@ export class TheatreScene {
   rig: SeatCamera;
   booked = new Set<string>();
   selected = new Set<string>();
-  hover = "";
+  private hovered = "";
+  private lifts = new Map<string, number>();
+  get hover() {
+    return this.hovered;
+  }
+  set hover(id: string) {
+    if (id === this.hovered) return;
+    this.hovered = id;
+    if (id) this.lifts.set(id, 0);
+  }
   image = new Image();
   private art?: HTMLCanvasElement;
   private raf = 0;
@@ -100,13 +110,23 @@ export class TheatreScene {
   }
   private frame = (now: number) => {
     this.raf = 0;
-    const moving = (this.moving = this.rig.update(
-      Math.min(0.12, (now - this.last) / 1000),
-    ));
+    const delta = Math.max(0, Math.min(0.12, (now - this.last) / 1000));
+    const moving = (this.moving = this.rig.update(delta));
+    let lifting = false;
+    for (const [id, value] of this.lifts) {
+      const target = this.hovered === id && !this.booked.has(id) ? 1 : 0;
+      const step = this.reduce ? 1 : delta / 0.16;
+      const next =
+        value +
+        Math.sign(target - value) * Math.min(step, Math.abs(target - value));
+      if (next === 0 && !target) this.lifts.delete(id);
+      else this.lifts.set(id, next);
+      if (next !== target) lifting = true;
+    }
     this.last = now;
     this.focal = (this.h / 2) * this.rig.camera.projectionMatrix.elements[5];
     this.draw();
-    if (moving) this.raf = requestAnimationFrame(this.frame);
+    if (moving || lifting) this.raf = requestAnimationFrame(this.frame);
   };
   private world(x: number, y: number, z: number) {
     return new Vector3(x, y, z).applyMatrix4(
@@ -161,6 +181,7 @@ export class TheatreScene {
     c.fill();
   }
   private vertical(a: Point, b: Point, top: string, bottom: string) {
+    if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) return bottom;
     const g = this.ctx.createLinearGradient(a.x, a.y, b.x, b.y);
     g.addColorStop(0, top);
     g.addColorStop(1, bottom);
@@ -177,12 +198,7 @@ export class TheatreScene {
       top = (r.rows - 1) * r.rise;
     const roof = Math.max(r.bottom + r.screenH + 2.25, top + 4.25, 6.8);
     const seated = !!this.rig.seat;
-    c.fillStyle = this.vertical(
-      { x: 0, y: 0 },
-      { x: 0, y: this.h },
-      "#171c28",
-      "#06070a",
-    );
+    c.fillStyle = "#0E0E10";
     c.fillRect(0, 0, this.w, this.h);
     // Architectural surfaces occupy disjoint planes when viewed from inside.
     if (seated && from.y < roof) {
@@ -245,12 +261,12 @@ export class TheatreScene {
             ],
             color,
           );
-        panel(z, to, 0, height, i % 2 ? "#371e29" : "#2a1921");
+        panel(z, to, 0, height, i % 2 ? "#242427" : "#1C1C20");
         panel(z, z + 0.055, 0, height, "#0a0c14");
-        panel(z + 0.06, z + 0.14, base + 0.1, height - 0.09, "#754933");
-        c.shadowColor = "#ffa868";
+        panel(z + 0.06, z + 0.14, base + 0.1, height - 0.09, "#444448");
+        c.shadowColor = "#D9D9D9";
         c.shadowBlur = seated ? 12 : 6;
-        panel(z + 0.076, z + 0.106, base + 0.12, height - 0.11, "#ffd6a3");
+        panel(z + 0.076, z + 0.106, base + 0.12, height - 0.11, "#D9D9D9");
         c.shadowBlur = 0;
         if (seated) {
           panel(z + 0.15, to - 0.05, base + 0.35, base + 0.38, "#383745");
@@ -269,7 +285,7 @@ export class TheatreScene {
           [x, roof, 0],
           [x, 0, 0],
         ],
-        "#11131c",
+        "#161619",
       );
       this.screen();
     }
@@ -280,7 +296,14 @@ export class TheatreScene {
         [x, 0, end],
         [-x, 0, end],
       ],
-      "#171a22",
+      !seated && from.z > r.front
+        ? this.vertical(
+            this.point(0, 0, 0),
+            this.point(0, 0, r.front),
+            "#323237",
+            "#161619",
+          )
+        : "#161619",
     );
     if (!seated && from.z < 0.005) {
       const edge = r.screen / 2;
@@ -331,7 +354,7 @@ export class TheatreScene {
           [x, y, z1],
           [-x, y, z1],
         ],
-        i % 2 ? "#33252b" : "#2c1d24",
+        i % 2 ? "#222226" : "#1F1F24",
       );
       for (const u of r.lights) {
         this.poly(
@@ -351,7 +374,7 @@ export class TheatreScene {
               [u + 0.38, y, step + 0.03],
               [u - 0.38, y, step + 0.03],
             ],
-            "#deb182",
+            "#A1A1A6",
           );
       }
       if (!seated)
@@ -395,9 +418,9 @@ export class TheatreScene {
         fill,
       );
     };
-    panel(0, 0, 2 * x, roof, "#21161c");
+    panel(0, 0, 2 * x, roof, "#161619");
     for (let i = -x + 0.25; i < x; i += 0.38)
-      panel(i, floor, 0.14, roof - floor, "#331f28");
+      panel(i, floor, 0.14, roof - floor, "#2A2A30");
     panel(0, roof - 0.22, x * 2, 0.045, "#ad8056");
     for (const u of [-x + 1.28, x - 1.28]) {
       panel(u, floor, 1.56, 2.36, "#393e50");
@@ -418,7 +441,7 @@ export class TheatreScene {
     this.ctx.shadowColor = "#a0cbff";
     panel(0, booth + 0.23, 0.28, 0.22, "#cde7ff");
     this.ctx.shadowBlur = 0;
-    this.text("L U M E N", [0, floor + 1.6, z], "#d5b07a", 0.31);
+    this.text("L U M E N", [0, floor + 1.6, z], "#A1A1A6", 0.31);
   }
   private screen() {
     const r = this.room,
@@ -433,8 +456,8 @@ export class TheatreScene {
       [-x, y, 0],
     ];
     c.shadowBlur = 34;
-    c.shadowColor = "rgba(166,198,255,.5)";
-    this.poly(face, "#9aacc8");
+    c.shadowColor = "rgba(255,255,255,.34)";
+    this.poly(face, "#D9D9D9");
     c.shadowBlur = 0;
     if (this.image.complete && this.image.naturalWidth) {
       drawPicture(
@@ -457,13 +480,15 @@ export class TheatreScene {
       font = Math.min(19, Math.max(8, (size * this.focal) / -pos.z));
     const c = this.ctx;
     c.fillStyle = color;
-    c.font = `bold ${font}px Manrope, sans-serif`;
+    c.font = `500 ${font}px JetBrains, monospace`;
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText(value, p.x, p.y);
   }
   private chair(seat: Seat) {
-    const { x, y, z, id } = seat;
+    const { x, z, id } = seat;
+    const lift = this.booked.has(id) ? 0 : (this.lifts.get(id) ?? 0);
+    const y = seat.y + 0.05 * (1 - (1 - lift) ** 3);
     const eye = this.rig.camera.position;
     const centre = this.world(x, y + 0.65, z);
     const scale = this.focal / -centre.z,
@@ -481,15 +506,13 @@ export class TheatreScene {
     const seated = !!this.rig.seat,
       front = eye.z < z + 0.21,
       right = eye.x > x;
-    const [high, mid, low, edge] = seated
-      ? ["#616a80", "#3f465b", "#1c2130", "#111521"]
-      : booked
-        ? ["#525969", "#434957", "#303544", "#20242e"]
-        : active
-          ? ["#ffeab1", "#ffc15d", "#d98825", "#95511f"]
-          : hover
-            ? ["#ffffff", "#fff4df", "#f0cf95", "#ad8764"]
-            : ["#e9eef9", "#c6ccd9", "#8993a8", "#5c6474"];
+    const { high, mid, low, edge, rim } = seatMaterial(
+      booked ? "booked" : active ? "selected" : hover ? "hover" : "available",
+      this.room.screen,
+      x,
+      z,
+      seated,
+    );
     const face = (a: V, b: V, c: V, d: V, paint: Surface, curve = 0) =>
       this.poly(
         [a, b, c, d].map(([u, v, w]) => [x + u, y + v, z + w]),
@@ -545,6 +568,7 @@ export class TheatreScene {
     };
     const back = () => {
       pad(0, 0.16, 0.275, 0.76, 0.93, 0.19, shade(mid, low), high, edge, 0.09);
+      pad(0, 1.075, 0.275, 0.746, 0.015, 0.19, rim, rim, edge, 0.01);
       if (front) {
         pad(
           0,
@@ -578,7 +602,7 @@ export class TheatreScene {
     };
     const arm = (sign: number) => {
       pad(sign * 0.39, 0.12, -0.01, 0.088, 0.45, 0.67, edge, low, edge, 0.043);
-      pad(sign * 0.39, 0.54, -0.03, 0.12, 0.075, 0.72, low, mid, edge, 0.025);
+      pad(sign * 0.39, 0.54, -0.03, 0.12, 0.075, 0.72, low, rim, edge, 0.025);
     };
     face(
       [-0.45, 0.01, -0.45],
@@ -602,7 +626,7 @@ export class TheatreScene {
       this.text(
         id,
         [x, y + (sideView ? 0.46 : 0.735), z + labelZ],
-        booked ? "#aeb5c2" : "#162012",
+        booked ? "#D9D9D9" : "#0D0D0F",
         0.294,
       );
     }

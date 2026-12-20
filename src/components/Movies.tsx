@@ -6,8 +6,10 @@ import {
   Ticket,
   Star,
   Search,
+  LayoutGrid,
+  List,
 } from "lucide-react";
-import { featured, films, formats, type Film } from "@/lib/catalog";
+import { featured, films, formats, date, time, type Film } from "@/lib/catalog";
 import { Modal, Select } from "./UI";
 import type { Program } from "@/lib/api";
 
@@ -20,18 +22,16 @@ export function Meta({ film }: { film: Film }) {
         <span>/10</span>
       </strong>
       <i />
-      {film.duration}
+      <span className="mono">{film.duration}</span>
       <i />
       {film.genre.join(", ")}
-      <i />
-      <span className="cert">{film.certificate}</span>
     </div>
   );
 }
 export function BookButton({ onClick }: { onClick: () => void }) {
   return (
     <button className="primary" onClick={onClick}>
-      <Ticket size={20} className="-rotate-[22deg]" />
+      <Ticket size={20} />
       Book tickets
     </button>
   );
@@ -47,6 +47,7 @@ export function Movies({
   program?: Program;
 }) {
   const [slide, setSlide] = useState(0),
+    [list, setList] = useState(false),
     [genre, setGenre] = useState(""),
     [format, setFormat] = useState("");
   const film = featured[slide];
@@ -59,7 +60,7 @@ export function Movies({
         )),
   );
   return (
-    <main>
+    <main className="wrap programme">
       <section className="hero" aria-label="Featured movies">
         <img
           className="art"
@@ -68,11 +69,10 @@ export function Movies({
           alt=""
           fetchPriority="high"
         />
-        <div className="wrap hero-inner">
+        <div className="hero-inner">
           <div className="hero-info" aria-live="polite" key={film.id}>
             <div className="eyebrow">
-              <span className="spark" aria-hidden="true" />
-              In the spotlight
+              Featured film <span className="cert">{film.certificate}</span>
             </div>
             <h1 className={film.id}>{film.title}</h1>
             <Meta film={film} />
@@ -104,11 +104,9 @@ export function Movies({
                 <button
                   key={f.id}
                   aria-label={"Show " + f.title}
-                  aria-pressed={i === slide}
+                  aria-pressed={slide === i}
                   onClick={() => setSlide(i)}
-                >
-                  <img alt="" src={`/art/${f.id}-wide.webp`} />
-                </button>
+                />
               ))}
             </div>
             <button
@@ -118,15 +116,21 @@ export function Movies({
             >
               <ChevronRight size={21} />
             </button>
+            <span className="counter mono">
+              {String(slide + 1).padStart(2, "0")}{" "}
+              <span>/ {String(featured.length).padStart(2, "0")}</span>
+            </span>
           </div>
         </div>
       </section>
-      <section className="wrap collection">
-        <div className="ornament" aria-hidden="true">
-          <img src="/mark.svg" alt="" width="26" height="23" />
-        </div>
+      <section className="collection">
         <div className="section-head">
-          <h2>Now showing</h2>
+          <h2>
+            Now showing{" "}
+            <span className="mono" aria-live="polite">
+              {visible.length}
+            </span>
+          </h2>
           <div className="filters">
             <Select
               aria-label="Filter by genre"
@@ -151,34 +155,77 @@ export function Movies({
               ))}
             </Select>
           </div>
-        </div>
-        <div className="poster-grid">
-          {visible.map((f) => (
+          <div className="view-mode" role="group" aria-label="Movie layout">
             <button
-              key={f.id}
-              className="poster"
-              onClick={() => book(f, format)}
-              aria-label={"Book tickets for " + f.title}
+              aria-pressed={!list}
+              onClick={() => setList(false)}
+              aria-label="Poster grid"
             >
-              <div className="cover">
-                <img src={`/art/${f.id}.webp`} alt={f.title} />
-
-                <span className="quick">
-                  <Ticket size={18} />
-                  Book tickets
-                </span>
-              </div>
-              <h3>{f.title}</h3>
-              <div className="poster-meta">
-                <span className="score">
-                  <Star size={14} fill="currentColor" />
-                  {f.rating}
-                </span>
-                <span>{f.genre[0]}</span>
-                <span>{f.duration}</span>
-              </div>
+              <LayoutGrid size={17} />
             </button>
-          ))}
+            <button
+              aria-pressed={list}
+              onClick={() => setList(true)}
+              aria-label="List with next showtimes"
+            >
+              <List size={19} />
+            </button>
+          </div>
+        </div>
+        <div className={list ? "movie-list" : "poster-grid"}>
+          {visible.map((f) => {
+            const next = list
+              ? program?.shows.find(
+                  (s) =>
+                    s.movieId === f.id &&
+                    (!format || s.hall.format === format) &&
+                    s.sold < s.hall.rows * s.hall.cols,
+                )
+              : undefined;
+            return (
+              <button
+                key={f.id}
+                className="poster"
+                onClick={() => book(f, format)}
+                aria-label={"Book tickets for " + f.title}
+              >
+                <div className="cover">
+                  <img src={`/art/${f.id}.webp`} alt={f.title} />
+
+                  <span className="quick">
+                    <Ticket size={18} />
+                    Book tickets
+                  </span>
+                </div>
+                <div className="poster-copy">
+                  <h3>{f.title}</h3>
+                  <div className="poster-meta">
+                    <span className="score">
+                      <Star size={14} fill="currentColor" />
+                      {f.rating}
+                    </span>
+                    <span>{f.genre[0]}</span>
+                    <span className="mono">{f.duration}</span>
+                  </div>
+                </div>
+                {list && (
+                  <>
+                    <span className="next-show">
+                      <small>Next available</small>
+                      <span className="mono">
+                        {next
+                          ? date(next.start) + " · " + time(next.start)
+                          : program
+                            ? "No shows"
+                            : "Loading…"}
+                      </span>
+                    </span>
+                    <span className="secondary">Showtimes</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
         </div>
         {!visible.length && (
           <p className="empty">

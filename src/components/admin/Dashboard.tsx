@@ -30,19 +30,28 @@ export default function Dashboard() {
   });
   return (
     <main className="wrap page dashboard">
-      <div className="eyebrow">Administration</div>
-      <h1>Cinema dashboard</h1>
-      <div className="tabs">
+      <aside className="tabs" aria-label="Administration">
+        <span className="eyebrow">Administration</span>
         {tabs.map((t, i) => {
           const Icon = [BarChart3, Ticket, Building2][i];
           return (
-            <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+            <button
+              key={t}
+              aria-pressed={tab === t}
+              onClick={() => {
+                setTab(t);
+                window.scrollTo(0, 0);
+              }}
+            >
               <Icon size={18} />
               {t}
             </button>
           );
         })}
-      </div>
+      </aside>
+      {tab !== "Cinema halls" && (
+        <h1>{tab === "Overview" ? "Cinema dashboard" : tab}</h1>
+      )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
         tab === "Overview" ? (
@@ -51,6 +60,7 @@ export default function Dashboard() {
             inspect={(hall, movie = "") => {
               inspect({ hall, movie });
               setTab("Seat bookings");
+              window.scrollTo(0, 0);
             }}
           />
         ) : tab === "Seat bookings" ? (
@@ -84,18 +94,22 @@ function Overview({
     );
   const { overall, halls, movies, days, seats } = programmeMetrics(data);
   const cards = [
-    { label: "Bookings", value: overall.bookings, icon: Ticket },
-    { label: "Seats sold", value: overall.sold, icon: Armchair },
+    {
+      label: "Total revenue",
+      value: money(overall.revenue),
+      icon: IndianRupee,
+    },
     {
       label: "Occupancy",
       value: occupancy(overall) + "%",
       icon: UsersRound,
     },
     {
-      label: "Ticket revenue",
-      value: money(overall.revenue),
-      icon: IndianRupee,
+      label: "Active halls",
+      value: [...halls.values()].filter((hall) => hall.shows > 0).length,
+      icon: Building2,
     },
+    { label: "Seats booked", value: overall.sold, icon: Armchair },
   ];
   const peak = Math.max(1, ...days.values());
   return (
@@ -117,8 +131,8 @@ function Overview({
       </section>
       <dl className="panel programme-capacity">
         <div>
-          <dt>Cinema halls</dt>
-          <dd>{rooms.length}</dd>
+          <dt>Bookings</dt>
+          <dd>{overall.bookings}</dd>
         </div>
         <div>
           <dt>Physical seats</dt>
@@ -159,6 +173,11 @@ function Overview({
           <h3>Revenue by show date</h3>
           <p className="hint">Total value of confirmed tickets</p>
           <div className="vbars">
+            <div className="chart-grid" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span key={i} />
+              ))}
+            </div>
             {[...days].map(([d, revenue]) => (
               <div key={d}>
                 <b>{money(revenue)}</b>
@@ -357,8 +376,10 @@ function Breakdown({
             <table>
               <thead>
                 <tr>
-                  <th>Seat</th>
-                  <th>Customer</th>
+                  <th>Seat ID</th>
+                  <th>User</th>
+                  <th>Email</th>
+                  <th>Showtime (IST)</th>
                   <th>Booking ID</th>
                   <th>Booked at (IST)</th>
                   <th>Price</th>
@@ -369,11 +390,13 @@ function Breakdown({
                 {visible?.map((r) => (
                   <tr key={r.seat}>
                     <td>
-                      <b className="accent">{r.seat}</b>
+                      <b className="seat-code">{r.seat}</b>
                     </td>
+                    <td>{r.name}</td>
+                    <td>{r.email}</td>
                     <td>
-                      {r.name}
-                      <small>{r.email}</small>
+                      {date(active.start, { day: "numeric", month: "short" })} ·{" "}
+                      {time(active.start)}
                     </td>
                     <td>
                       <code>{r.bookingId}</code>

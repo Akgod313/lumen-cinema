@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Armchair, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { api, message, type Result } from "@/lib/api";
 import { money, formats } from "@/lib/catalog";
 import type { Hall } from "@/server/schema";
@@ -36,38 +36,41 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
   return (
     <>
       <div className="section-head">
-        <h2>{data.rooms.length} cinema halls</h2>
+        <h1>
+          Cinema halls <span className="mono">{data.rooms.length}</span>
+        </h1>
         <button className="primary" onClick={() => open("new")}>
           <Plus size={19} />
           Add hall
         </button>
       </div>
-      <div className="hall-grid">
+      <div className="hall-register panel">
         {data.rooms.map((h) => {
           const count = data.results
             .filter((r) => r.hallId === h.id)
             .reduce((n, r) => n + r.count, 0);
           return (
-            <article className="room-card panel" key={h.id}>
-              <div className="flex justify-between items-center mb-5">
-                <Armchair className="accent" />
-                <span className="muted">
-                  {h.format} · {money(h.price)}
-                </span>
+            <article className="hall-row" key={h.id}>
+              <div>
+                <h3>{h.name}</h3>
+                <p className="muted mono">
+                  {h.format} · {money(h.price)} per seat
+                </p>
               </div>
-              <h3>{h.name}</h3>
-              <p className="muted my-2">
-                {h.rows} rows × {h.cols} seats · {h.rows * h.cols} total
-              </p>
-              <p className="hint">
-                {count
-                  ? count + " tickets on record · Deletion locked"
-                  : data.rooms.length === 1
-                    ? "One hall must remain"
-                    : "No tickets on record"}
-              </p>
+              <div>
+                <p className="mono">
+                  {h.rows} × {h.cols} · {h.rows * h.cols} seats
+                </p>
+                <p className="hint">
+                  {count
+                    ? count + " tickets on record · Deletion locked"
+                    : data.rooms.length === 1
+                      ? "One hall must remain"
+                      : "No tickets on record"}
+                </p>
+              </div>
               <button
-                className="danger mt-6"
+                className="danger"
                 disabled={count > 0 || data.rooms.length === 1}
                 onClick={() => open(h)}
               >

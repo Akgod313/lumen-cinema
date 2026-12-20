@@ -33,8 +33,8 @@ export function Login({
         if (!auth.isPending) close();
       }}
     >
-      <img alt="" src="/mark.svg" width="44" className="mb-4" />
-      <h2>{register ? "Join Lumen" : "Welcome back"}</h2>
+      <img alt="" src="/mark.svg?v=7" width="34" className="mb-4" />
+      <h2>{register ? "Create account" : "Sign in to Lumen"}</h2>
       <p className="muted mt-2">
         {register
           ? "Create an account to book seats and keep your tickets together."
