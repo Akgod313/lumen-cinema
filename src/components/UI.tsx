@@ -1,0 +1,217 @@
+"use client";
+import {
+  X,
+  ChevronDown,
+  LoaderCircle,
+  MapPin,
+  Ticket,
+  UserRound,
+  Search,
+  LogOut,
+  LayoutDashboard,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
+import type { PublicUser } from "@/server/schema";
+
+export function Spinner() {
+  return (
+    <div className="spinner" role="status">
+      <LoaderCircle className="animate-spin" /> Loading…
+    </div>
+  );
+}
+export function Notice({ children }: { children: ReactNode }) {
+  return children ? (
+    <p className="notice" role="alert">
+      {children}
+    </p>
+  ) : null;
+}
+export function Select({
+  children,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="select">
+      <select {...props}>{children}</select>
+      <ChevronDown size={16} />
+    </div>
+  );
+}
+export function Modal({
+  title,
+  children,
+  close,
+  wide = false,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const modal = ref.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      className={wide ? "wide" : ""}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="dialog-body">
+        <button aria-label="Close" onClick={close} className="icon-btn close">
+          <X size={20} />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+export function Logo() {
+  return (
+    <a className="logo" href="/" aria-label="Lumen home">
+      <img width="48" height="42" src="/mark.svg" alt="" />
+      <span>
+        Lumen<small>Cinema</small>
+      </span>
+    </a>
+  );
+}
+type HeaderProps = {
+  user: PublicUser | null;
+  active: string;
+  go: (page: "movies" | "cinemas" | "tickets") => void;
+  onLogin: () => void;
+  onProfile?: () => void;
+  onLogout: () => void;
+  search: () => void;
+};
+export function Header({
+  user,
+  active,
+  go,
+  onLogin,
+  onProfile,
+  onLogout,
+  search,
+}: HeaderProps) {
+  const [menu, setMenu] = useState(false);
+  const account = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function outside(e: PointerEvent) {
+      if (!account.current?.contains(e.target as Node)) setMenu(false);
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenu(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+    };
+  }, []);
+  return (
+    <header className="site-header">
+      <div className="wrap nav-bar">
+        <Logo />
+        <nav>
+          {(["movies", "cinemas", "tickets"] as const).map((key, i) => (
+            <button
+              key={key}
+              onClick={() => go(key)}
+              aria-current={active === key ? "page" : undefined}
+            >
+              {["Movies", "Cinemas", "My tickets"][i]}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-actions">
+          <button
+            aria-label="Search movies"
+            className="search"
+            onClick={search}
+          >
+            <Search size={21} />
+          </button>
+          <button
+            className="location"
+            onClick={() => go("cinemas")}
+            title="Explore Bengaluru cinemas"
+          >
+            <MapPin size={18} />
+            Bengaluru
+          </button>
+          <div className="relative" ref={account}>
+            <button
+              className="account"
+              aria-expanded={user ? menu : undefined}
+              onClick={user ? () => setMenu(!menu) : onLogin}
+            >
+              <UserRound size={17} />
+              <span>{user ? user.name.split(" ")[0] : "Sign in"}</span>
+              {user && <ChevronDown size={14} />}
+            </button>
+            {user && menu && (
+              <div className="user-menu">
+                <b>{user.name}</b>
+                <small>{user.email}</small>
+                {onProfile && (
+                  <button
+                    onClick={() => {
+                      setMenu(false);
+                      onProfile();
+                    }}
+                  >
+                    <UserRound size={17} />
+                    Manage account
+                  </button>
+                )}
+                {user.role === "admin" && (
+                  <a href="/admin">
+                    <LayoutDashboard size={17} />
+                    Dashboard
+                  </a>
+                )}
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    go("tickets");
+                  }}
+                >
+                  <Ticket size={17} />
+                  My tickets
+                </button>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    onLogout();
+                  }}
+                >
+                  <LogOut size={17} />
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}

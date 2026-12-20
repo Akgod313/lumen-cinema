@@ -1,0 +1,309 @@
+"use client";
+import { useState, useEffect, lazy, Suspense } from "react";
+import {
+  QueryClientProvider,
+  QueryClient,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type { PublicUser } from "@/server/schema";
+import { api, message, type Screening } from "@/lib/api";
+import {
+  allSeats,
+  filmById,
+  date,
+  type Film,
+  type Ticket,
+} from "@/lib/catalog";
+import { Movies, Details, SearchBox } from "./Movies";
+import { Header, Spinner, Notice, Logo } from "./UI";
+import { Login } from "./Login";
+import { Cinemas, Showtimes, type FindShow } from "./Showtimes";
+import { Confirmed, MyTickets } from "./Tickets";
+const Booking = lazy(() => import("./Booking"));
+const Dashboard = lazy(() => import("./admin/Dashboard"));
+type Section = "movies" | "cinemas" | "tickets";
+type Page =
+  | { kind: Section }
+  | { kind: "shows"; criteria: FindShow }
+  | {
+      kind: "book";
+      selection: Screening;
+      criteria: FindShow;
+      restoredSeats?: string[];
+    }
+  | { kind: "confirmed"; ticket: Ticket; owner: string };
+type ClerkControls = {
+  ready: boolean;
+  sessionId: string | null;
+  open: (register: boolean) => void;
+  logout: () => Promise<unknown>;
+  profile: () => void;
+};
+type Props = { admin?: boolean; clerk?: ClerkControls };
+const pendingKey = "lumen.return";
+export default function CinemaApp({ admin = false, clerk }: Props) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: 1, staleTime: 1000 } },
+      }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Shell admin={admin} clerk={clerk} />
+    </QueryClientProvider>
+  );
+}
+function Shell({ admin, clerk }: Props) {
+  const client = useQueryClient();
+  const [page, setPage] = useState<Page>({ kind: "movies" }),
+    [overlay, setOverlay] = useState<
+      "search" | "login" | "register" | "tickets" | Film | null
+    >(null);
+  const { data: session, error } = useQuery({
+    queryKey: clerk ? ["session", clerk.sessionId] : ["session"],
+    enabled: clerk?.ready ?? true,
+    queryFn: () => api.me.query(),
+    refetchInterval: 30000,
+  });
+  const user = session?.user || null;
+  const { data: program, error: loadError } = useQuery({
+    queryKey: ["program"],
+    queryFn: () => api.program.query(),
+    refetchInterval: 30000,
+    enabled: !admin,
+  });
+  const logout = useMutation({
+    mutationFn: async () => {
+      if (clerk) await clerk.logout();
+      else await api.logout.mutate();
+    },
+    onSuccess: () => {
+      client.clear();
+      window.location.assign("/");
+    },
+  });
+  useEffect(() => {
+    if (admin && session && session.user?.role !== "admin")
+      window.location.replace("/");
+    if (
+      !admin &&
+      session &&
+      ((!session.user && page.kind === "tickets") ||
+        (page.kind === "confirmed" && session.user?.id !== page.owner))
+    )
+      setPage({ kind: "movies" });
+  }, [admin, session, page]);
+  useEffect(() => {
+    if (admin) return;
+    const key = window.location.hash.slice(1);
+    if (key === "cinemas") setPage({ kind: "cinemas" });
+    if (key === "register") login("register");
+    if (key === "search") setOverlay("search");
+    if (key === "tickets") setPage({ kind: "tickets" });
+    if (key) window.history.replaceState(null, "", "/");
+  }, [admin]);
+  function login(
+    intent: "login" | "tickets" | "register",
+    seats: string[] = [],
+  ) {
+    if (!clerk) return setOverlay(intent);
+    try {
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({
+          at: Date.now(),
+          intent,
+          ...(page.kind === "book" && intent === "login"
+            ? { show: page.selection.id, seats }
+            : {}),
+        }),
+      );
+    } catch {
+      /* Storage may be disabled. Sign-in must still work. */
+    }
+    clerk.open(intent === "register");
+  }
+  useEffect(() => {
+    if (!clerk || admin || !session || !program) return;
+    try {
+      const data = sessionStorage.getItem(pendingKey);
+      if (!data) return;
+      sessionStorage.removeItem(pendingKey);
+      const pending = JSON.parse(data);
+      if (
+        !Number.isFinite(pending.at) ||
+        Date.now() - pending.at > 15 * 60 * 1000
+      )
+        return;
+      if (pending.intent === "tickets" && user) setPage({ kind: "tickets" });
+      const show = program.shows.find((s) => s.id === pending.show);
+      if (show && Array.isArray(pending.seats)) {
+        const restoredSeats = allSeats(show.hall)
+          .filter((seat) => pending.seats.includes(seat))
+          .slice(0, 10);
+        setPage({
+          kind: "book",
+          selection: show,
+          criteria: { film: filmById(show.movieId) },
+          restoredSeats,
+        });
+      }
+    } catch {
+      /* Ignore invalid or unavailable browser storage. */
+    }
+  }, [admin, clerk, session, program, user]);
+  const navigate = (p: Page) => {
+    setOverlay(null);
+    setPage(p);
+    window.scrollTo({ top: 0 });
+  };
+  function go(section: Section) {
+    if (admin) {
+      window.location.assign("/#" + section);
+      return;
+    }
+    if (section === "tickets" && !user) {
+      login("tickets");
+      return;
+    }
+    navigate({ kind: section });
+  }
+  function loggedIn(u: PublicUser) {
+    client.setQueryData(["session"], { ...session, user: u });
+    if (u.role === "admin") {
+      window.location.assign("/admin");
+      return;
+    }
+    if (overlay === "tickets") navigate({ kind: "tickets" });
+    setOverlay(null);
+  }
+  function book(film: Film, format?: string) {
+    navigate({ kind: "shows", criteria: { film, format } });
+  }
+  const close = () => setOverlay(null);
+  return (
+    <>
+      <Header
+        user={user}
+        active={
+          admin
+            ? "admin"
+            : page.kind === "cinemas" ||
+                ("criteria" in page && page.criteria.room)
+              ? "cinemas"
+              : page.kind === "tickets"
+                ? "tickets"
+                : "movies"
+        }
+        go={go}
+        search={() =>
+          admin ? window.location.assign("/#search") : setOverlay("search")
+        }
+        onLogin={() => login("login")}
+        onProfile={clerk?.profile}
+        onLogout={() => logout.mutate()}
+      />
+      <Notice>{message(error || loadError || logout.error)}</Notice>
+      {error && clerk?.sessionId && (
+        <button className="link m-4" onClick={() => logout.mutate()}>
+          Sign out of Clerk
+        </button>
+      )}
+      <Suspense fallback={<Spinner />}>
+        {admin ? (
+          error ? null : user?.role === "admin" ? (
+            <Dashboard />
+          ) : (
+            <Spinner />
+          )
+        ) : page.kind === "movies" ? (
+          <Movies
+            book={book}
+            inspect={(f) => setOverlay(f)}
+            program={program}
+          />
+        ) : page.kind === "confirmed" && user?.id === page.owner && !error ? (
+          <Confirmed
+            ticket={page.ticket}
+            done={() => go("movies")}
+            tickets={() => go("tickets")}
+          />
+        ) : page.kind === "tickets" && user && !error ? (
+          <MyTickets browse={() => go("movies")} userId={user.id} />
+        ) : page.kind === "book" ? (
+          <Booking
+            key={page.selection.id}
+            show={page.selection}
+            user={user}
+            initialSeats={page.restoredSeats}
+            signIn={(seats) => login("login", seats)}
+            back={() =>
+              navigate({
+                kind: "shows",
+                criteria: { ...page.criteria, day: date(page.selection.start) },
+              })
+            }
+            success={(ticket) => {
+              void client.invalidateQueries({ queryKey: ["program"] });
+              void client.invalidateQueries({ queryKey: ["tickets"] });
+              if (user) navigate({ kind: "confirmed", ticket, owner: user.id });
+            }}
+          />
+        ) : page.kind === "shows" && program ? (
+          <Showtimes
+            program={program}
+            criteria={page.criteria}
+            choose={(selection, format) =>
+              navigate({
+                kind: "book",
+                criteria: { ...page.criteria, format },
+                selection,
+              })
+            }
+            back={() => go(page.criteria.film ? "movies" : "cinemas")}
+          />
+        ) : page.kind === "cinemas" && program ? (
+          <Cinemas
+            program={program}
+            choose={(room) => navigate({ kind: "shows", criteria: { room } })}
+          />
+        ) : (
+          !error && !loadError && <Spinner />
+        )}
+      </Suspense>
+      {!admin && page.kind !== "book" && (
+        <footer className="wrap end-credits">
+          <Logo />
+          <span>Bengaluru · All showtimes in IST</span>
+          <div>
+            <button onClick={() => go("cinemas")}>Cinemas</button>
+            <button onClick={() => go("tickets")}>My tickets</button>
+            {!user && (
+              <button onClick={() => login("register")}>Create account</button>
+            )}
+          </div>
+        </footer>
+      )}
+      {overlay === "search" && (
+        <SearchBox close={close} pick={(f) => setOverlay(f)} />
+      )}
+      {!clerk &&
+        (overlay === "login" ||
+          overlay === "tickets" ||
+          (overlay === "register" && !user)) && (
+          <Login
+            initialRegister={overlay === "register"}
+            demo={session?.demo ?? false}
+            close={close}
+            done={loggedIn}
+          />
+        )}
+      {overlay && typeof overlay === "object" && (
+        <Details film={overlay} close={close} book={book} />
+      )}
+    </>
+  );
+}

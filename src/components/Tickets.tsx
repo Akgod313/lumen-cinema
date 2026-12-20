@@ -1,0 +1,103 @@
+import { Check, Ticket as TicketIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { api, message } from "@/lib/api";
+import { filmById, type Ticket, date, time, money } from "@/lib/catalog";
+import { Notice, Spinner } from "./UI";
+function Pass({ ticket: t }: { ticket: Ticket }) {
+  const film = filmById(t.movieId);
+  return (
+    <article className="pass panel">
+      <div className="pass-main">
+        <img src={`/art/${film.id}.webp`} alt="" />
+        <div>
+          <span className="status">
+            {t.start > Date.now() ? "Confirmed" : "Past show"}
+          </span>
+          <h2>{film.title}</h2>
+          <p>
+            {date(t.start)} · {time(t.start)} IST
+          </p>
+          <p className="muted">
+            {t.hall.name} · {t.hall.format}
+          </p>
+        </div>
+      </div>
+      <div className="stub">
+        <div>
+          <small>Seats</small>
+          <b>{t.seats.join(", ")}</b>
+        </div>
+        <div>
+          <small>Total</small>
+          <b>{money(t.price * t.seats.length)}</b>
+        </div>
+        <div>
+          <small>Booking ID</small>
+          <code>{t.bookingId}</code>
+        </div>
+      </div>
+    </article>
+  );
+}
+export function Confirmed({
+  ticket,
+  done,
+  tickets,
+}: {
+  ticket: Ticket;
+  done: () => void;
+  tickets: () => void;
+}) {
+  return (
+    <main className="wrap page receipt">
+      <div className="success">
+        <Check size={32} />
+      </div>
+      <h1>Enjoy the show!</h1>
+      <p className="muted">
+        Booking confirmed. You’ll find this pass in My tickets.
+      </p>
+      <Pass ticket={ticket} />
+      <div className="flex justify-center gap-3 flex-wrap">
+        <button className="secondary" onClick={done}>
+          Browse movies
+        </button>
+        <button className="primary" onClick={tickets}>
+          <TicketIcon size={18} />
+          My tickets
+        </button>
+      </div>
+    </main>
+  );
+}
+export function MyTickets({
+  browse,
+  userId,
+}: {
+  browse: () => void;
+  userId: string;
+}) {
+  const { data, error } = useQuery({
+    queryKey: ["tickets", userId],
+    queryFn: () => api.tickets.query(),
+  });
+  return (
+    <main className="wrap page narrow">
+      <div className="eyebrow">Your visits</div>
+      <h1>My tickets</h1>
+      <Notice>{message(error)}</Notice>
+      {!data && !error && <Spinner />}
+      {!data?.length && data && (
+        <div className="empty panel">
+          <TicketIcon size={42} className="mx-auto mb-4 accent" />
+          <p>Your first movie night starts here.</p>
+          <p>Your tickets will appear here after you book.</p>
+          <button className="primary mt-5" onClick={browse}>
+            Browse movies
+          </button>
+        </div>
+      )}
+      {!error && data?.map((t) => <Pass key={t.bookingId} ticket={t} />)}
+    </main>
+  );
+}

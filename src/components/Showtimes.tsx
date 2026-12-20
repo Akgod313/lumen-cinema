@@ -1,0 +1,236 @@
+import { useState } from "react";
+import { ChevronLeft, MapPin } from "lucide-react";
+import { date, time, money, filmById, type Film } from "@/lib/catalog";
+import type { Hall } from "@/server/schema";
+import type { Program, Screening } from "@/lib/api";
+import { Select } from "./UI";
+
+export type FindShow = {
+  film?: Film;
+  room?: Hall;
+  format?: string;
+  day?: string;
+};
+export function Showtimes({
+  program,
+  criteria,
+  choose,
+  back,
+}: {
+  program: Program;
+  criteria: FindShow;
+  choose: (show: Screening, format: string) => void;
+  back: () => void;
+}) {
+  const { film, room } = criteria;
+  const [format, setFormat] = useState(criteria.format || "");
+  const matches = program.shows.filter(
+    (s) => (!room || s.hall.id === room.id) && (!film || s.movieId === film.id),
+  );
+  const filtered = matches.filter((s) => !format || s.hall.format === format);
+  const days = [...new Set(filtered.map((s) => date(s.start)))];
+  const [picked, pick] = useState(criteria.day || "");
+  const active = days.includes(picked) ? picked : days[0];
+  const results = filtered.filter((s) => date(s.start) === active);
+  const groups = [
+    ...new Set(results.map((s) => (film ? s.hall.id : s.movieId))),
+  ];
+  return (
+    <main className="wrap page narrow">
+      <button className="back" onClick={back}>
+        <ChevronLeft />
+        {film ? "Movies" : "Cinemas"}
+      </button>
+      <div className="film-head">
+        {film && <img src={`/art/${film.id}.webp`} alt="" />}
+        <div>
+          <p className="eyebrow">Choose a showtime</p>
+          <h1>{film?.title || room?.name}</h1>
+          <p className="muted">
+            {film
+              ? `English · ${film.certificate} · ${film.duration} · ${film.genre.join(", ")}`
+              : `Bengaluru · ${room?.format} · ${room!.rows * room!.cols} seats`}
+          </p>
+        </div>
+      </div>
+      <div className="schedule-head">
+        <div className="days">
+          {days.map((d) => (
+            <button
+              key={d}
+              aria-pressed={active === d}
+              onClick={() => pick(d)}
+              className={active === d ? "active" : ""}
+            >
+              <span>{d === date(Date.now()) ? "Today" : d.split(",")[0]}</span>
+              <b>{d.split(",").at(-1)}</b>
+            </button>
+          ))}
+        </div>
+        {film && (
+          <Select
+            aria-label="Select format"
+            value={format}
+            onChange={(e) => setFormat(e.target.value)}
+          >
+            <option value="">All formats</option>
+            {Array.from(new Set(matches.map((s) => s.hall.format))).map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </Select>
+        )}
+      </div>
+      <div className="stack">
+        {groups.map((id) => {
+          const shows = results.filter(
+            (s) => (film ? s.hall.id : s.movieId) === id,
+          );
+          const hall = shows[0].hall,
+            movie = filmById(shows[0].movieId);
+          return (
+            <article className="show-row panel" key={id}>
+              {room && <img src={`/art/${movie.id}.webp`} alt="" />}
+              <div className="show-desc">
+                <h3>{film ? hall.name : movie.title}</h3>
+                <p className="muted">
+                  {film ? hall.format : movie.duration + " · English"} ·{" "}
+                  {money(hall.price)} per seat
+                </p>
+              </div>
+              <div className="slots">
+                {shows.map((s) => (
+                  <button
+                    key={s.id}
+                    className="slot"
+                    disabled={s.sold >= s.hall.rows * s.hall.cols}
+                    onClick={() => choose(s, format)}
+                  >
+                    {time(s.start)}
+                    <small>
+                      {s.sold >= s.hall.rows * s.hall.cols
+                        ? "Sold out"
+                        : s.hall.rows * s.hall.cols - s.sold + " available"}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </article>
+          );
+        })}
+        {!results.length && (
+          <p className="empty">
+            No shows available.{" "}
+            {format && (
+              <button className="link" onClick={() => setFormat("")}>
+                See other formats
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+      <p className="hint">All showtimes are in India Standard Time.</p>
+    </main>
+  );
+}
+export function Cinemas({
+  program,
+  choose,
+}: {
+  program: Program;
+  choose: (hall: Hall) => void;
+}) {
+  return (
+    <main className="wrap page">
+      <div className="eyebrow">
+        <MapPin size={15} />
+        Bengaluru
+      </div>
+      <h1>Our cinemas</h1>
+      <p className="muted">Pick a cinema to see what’s playing near you.</p>
+      <div className="hall-grid">
+        {program.rooms.map((h) => (
+          <article className="panel room-card venue" key={h.id}>
+            <Auditorium hall={h} />
+            <p className="eyebrow mb-2">{h.format}</p>
+            <h3>{h.name}</h3>
+            <p className="muted mt-1">
+              {h.rows * h.cols} seats · {money(h.price)} per seat
+            </p>
+            <button
+              className="secondary mt-6"
+              onClick={() => choose(h)}
+              aria-label={"View showtimes at " + h.name}
+            >
+              View showtimes
+            </button>
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}
+
+// A small engraving of each hall using its actual seat count.
+function Auditorium({ hall }: { hall: Hall }) {
+  const screen =
+    hall.format === "IMAX" ? 188 : hall.format === "2D" ? 128 : 158;
+  return (
+    <svg
+      className="auditorium"
+      viewBox="-190 0 380 140"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
+      {[-1, 1].map((side) => (
+        <g key={side} transform={`scale(${side},1)`}>
+          <path
+            d="M0 13H102L186 -8 M0 17H102L190 -4 M102 17V77L193 117 M108 16V80 M126 11V87 M150 6V98 M179 0V110"
+            opacity=".6"
+          />
+          {[120, 142, 170].map((x, i) => (
+            <path
+              key={x}
+              d={`M${x} ${25 - i * 4}v${44 + i * 9}m-4 -${44 + i * 9}v${44 + i * 9}`}
+            />
+          ))}
+        </g>
+      ))}
+      <rect
+        x={-screen / 2}
+        y="24"
+        width={screen}
+        height="48"
+        rx="2"
+        fill="currentColor"
+        fillOpacity=".08"
+      />
+      <image href="/mark.svg" x="-14" y="36" width="28" height="24" />
+      {Array.from({ length: hall.rows }, (_, row) => {
+        const pitch = 187 / hall.cols;
+        return (
+          <g
+            key={row}
+            transform={`translate(0 ${84 + (row * 50) / hall.rows}) scale(${1 + (row * 0.78) / hall.rows})`}
+          >
+            {Array.from({ length: hall.cols }, (_, col) => {
+              const x = (col - (hall.cols - 1) / 2) * pitch;
+              return (
+                <rect
+                  key={col}
+                  x={x - pitch * 0.42}
+                  y="-4"
+                  rx="2.5"
+                  width={pitch * 0.84}
+                  height="12"
+                  strokeWidth=".75"
+                  fill="var(--velvet)"
+                />
+              );
+            })}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

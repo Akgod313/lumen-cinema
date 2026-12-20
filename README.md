@@ -1,0 +1,132 @@
+# Lumen Cinema
+
+A full-stack TypeScript cinema booking app for a fictional Bengaluru programme. Try an auditorium in 3D, preview the screen from any available seat, book a group, then inspect the booking through the admin account.
+
+## Start locally
+
+Install Node.js 24 LTS with npm. Unzip the folder to a writable location, open a terminal in the folder containing `package.json` and run these commands.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). With no environment settings, the first API request applies migrations, creates `data/lumen.sqlite` and inserts sample data once. There are no required environment variables, third-party API keys or database servers. Internet access is needed for the initial npm installation. Movie artwork and fonts are bundled.
+
+On Windows, Command Prompt works for both commands. If PowerShell blocks the npm script, use `npm.cmd ci` and `npm.cmd run dev`. If port 3000 is in use, run `npm run dev -- --port 3100` and open [http://localhost:3100](http://localhost:3100).
+
+## Clerk development sign-in
+
+This working copy uses `LUMEN_AUTH=clerk` in the ignored `.env.local`. Start it with `npm run dev`. For the same port as the setup session, use `npm run dev -- --hostname localhost --port 3117`. Open the printed address, choose **Sign in** or **Create account**, then continue with Google or an email code. The profile menu offers **Manage account** and **Sign out**. Clerk requires internet access.
+
+On another machine, copy the variable names from `.env.example` and supply development keys for the same Clerk instance. Keep the secret key on the server. Configure Google and verified email codes in the Clerk dashboard, with passwords disabled. Restart Next.js when changing modes, and rebuild before using `npm start`.
+
+- Clerk mode uses a dedicated `data/clerk-development.sqlite` file. The public Worker and its Supabase bookings are independent. Run `npm run dev:classic` to use the previous local configuration, which can write to the shared Supabase database.
+- The server checks the Clerk session and uses the Clerk user ID for ownership. The first visit saves a snapshot of the name and verified primary email. Each new profile starts as a regular user. Legacy cookies and demo logins have no effect in Clerk mode.
+- To grant local access after confirming the account owner, run `npm run db:promote:clerk -- person@example.com`. This checks the current verified primary address in Clerk. Refresh the page and choose **Dashboard**. Shared database roles do not change.
+- The app remembers a pending screening and up to ten seat labels in this tab for 15 minutes across sign-in. Availability is checked again before checkout. The selection does not reserve seats.
+
+### Before a future hosted migration
+
+Configure a production Clerk instance on a domain you control, with production Google credentials and approved redirect URLs. The separately bundled Worker needs its own Clerk session verification and a durable mapping from the production Clerk subject to each existing Lumen user ID. Verify ownership of both accounts before linking. Preserve booking references and roles and test the transition with a backup. Never promote users by email matching alone or enable test keys on the public Worker.
+
+## Supabase
+
+The public deployment uses **Movie Ticket App**. In Supabase Table Editor select the **lumen** schema. Accounts and sessions use the existing tRPC authentication in `lumen.users` and `lumen.sessions`, separate from Supabase Auth. Each row of `lumen.admissions` represents one seat. Group rows by `bookingId` for a reservation. Showtimes come from the rolling IST schedule in `src/server/schedule.ts`.
+
+Both local server commands use Node's `--use-system-ca` to include trusted OS certificates when connecting over HTTPS. For standalone SQLite, omit all three cloud variables from the environment and Next.js environment files. Blank or partial settings fail configuration checks. Setting `LUMEN_DB` alone cannot override a configured cloud database. Automated tests use isolated databases and mocked network responses.
+
+To use the same database locally in classic mode, follow these steps. Local changes will affect the hosted demo.
+
+1. The connected project is already provisioned. For a fresh project only, run the migration in `supabase/migrations` then `supabase/seed.sql` in SQL Editor. The SQL assumes the standard Supabase pgcrypto extension in extensions.
+2. Run `supabase/create-server-key.sql` privately in SQL Editor to issue a separate key. Copy the result into `LUMEN_SERVER_KEY` in `.env.local`. Only its hash is stored in the database.
+3. Copy the project URL and publishable key from Supabase Connect into `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. See `.env.example`. Restart Next.js. Never prefix the server key with NEXT_PUBLIC or commit it. No service role key is required.
+4. Run `supabase/verify.sql` in SQL Editor on the seeded database to check permissions, sessions, group booking and hall protections. It rolls back the test changes.
+
+The server checks the session and role, validates showtimes and supplies the actor ID. The RPC requires a separate server secret. RLS denies direct client table access. Keep the lumen schema private. A single insert with a unique hall, start and seat combination protects group reservations. Database errors never trigger automatic failover to another store. The npm db commands target SQLite only.
+
+To promote a verified registered user in Supabase, substitute their email and run this in SQL Editor, then sign in again.
+
+```sql
+update lumen.users set role='admin' where email='replace@example.test' and password is not null returning id;
+```
+
+## Demo accounts
+
+The hosted site offers personal accounts at `/#register`. Sign in and open the account menu to reach **Dashboard** after your role is granted. The following shortcuts apply only when demo access is explicitly enabled for testing. The **Moviegoer** and **Admin** shortcuts log in directly through the same endpoint as the email form. These are public demo credentials.
+
+| Role | Email | Password | Landing page |
+| --- | --- | --- | --- |
+| Moviegoer | guest@lumen.test | MovieNight1! | Movies or the booking in progress |
+| Administrator | admin@lumen.test | CinemaDesk1! | /admin |
+
+To use both roles simultaneously, open a private window for the second account. Normal tabs share a session cookie. **Create a new account** registers a regular user only. Use fictional details while trying the demo. The shared demo admin can inspect all booking details.
+
+## Walkthrough
+
+1. Open **Movies** or **Cinemas**. Search by title or filter by genre and screen format. Pick a movie, date, hall and showtime. Tomorrow usually has more choices late in the evening.
+2. Drag horizontally for a full 360° orbit, drag vertically to change elevation and scroll to zoom. The curved arrows rotate 45° per click. Choose **Expand view** for more space. **Seat map** offers keyboard-accessible seat buttons. Light grey seats are available, gold seats are selected and dim grey seats are taken.
+3. **Preview on select** starts on. Choosing a seat in either view takes you to its eye position. Look around 360° and use **Face screen** to reset the camera. **Keep** returns with the seat selected. **Remove** drops just that seat. **Full auditorium** returns directly to the 3D overview. To compare several seats, turn off automatic previews, select the seats, then choose **View in 3D**. The previous and next controls switch between the selected seats without changing the booking.
+4. Sign in if needed, review the price and choose **Confirm booking**. One booking reference covers the whole group. Check **My tickets** after refreshing. The demo records reservations without collecting money or issuing tickets for a real cinema.
+5. Sign out from the account menu, then use **Admin**. **Overview** shows totals for the upcoming programme. Physical seats count each hall once. Available tickets count unsold seats across all upcoming screenings. Choose a hall in the chart or a title under **Movie performance**. In **Seat bookings**, filter by hall, movie, IST date and showtime, then search by seat, customer, email or reference. Completed shows with bookings remain available in the date selector.
+6. In **Cinema halls**, add a hall. It receives a five-film daily programme and a generated 3D layout. The empty Indiranagar studio can also be used to test the deletion confirmation.
+
+### Camera shortcuts
+
+Focus the 3D viewer and use the left and right arrows to turn, up and down to tilt, + and − to zoom, and Home to reset. Escape leaves the expanded view first, then the seat preview. On touch screens, drag with one finger and use the zoom buttons.
+
+## Development commands
+
+| Command | Effect |
+| --- | --- |
+| `npm run dev` | Start the Next.js development server |
+| `npm run db:seed` | Apply missing migrations and initialise an empty database |
+| `npm run db:generate` | Generate a Drizzle migration after editing the schema |
+| `npm run typecheck` | Run strict TypeScript checks |
+| `npm test` | Run isolated tests with temporary SQLite databases |
+| `npm run build` | Create the production Next.js app and optional Worker bundle |
+| `npm start` | Serve the production Next.js build |
+| `npm run db:promote -- name@example.com` | Give an existing, personally verified, locally registered account the administrator role |
+
+The CLI scripts read environment variables from the shell. If you configure a custom `LUMEN_DB` in a Next.js environment file, export the same value in the terminal for CLI tasks. Run commands from the project root.
+
+## Public access
+
+The hosted site uses the Sites public audience for anonymous browsing and seat previews. Keep the same project ID and audience on future deployments. Lumen handles sign-in for reservations and My tickets. The hosted Worker disables demo accounts by default. Keep `LUMEN_DEMO=false` on the public site. Only a private test deployment should explicitly enable it. Local Next.js demo settings are independent. To grant admin access, verify the owner of a normal registered account before using the promotion procedure in the Supabase section.
+
+## How the project fits together
+
+| Location | Responsibility |
+| --- | --- |
+| `src/app` | Next.js App Router, server-side admin route guard, tRPC request handling and Tailwind CSS |
+| `src/components` | Catalogue, showtimes, account flow, booking and confirmations |
+| `src/components/theatre` | 3D seat layout, perspective camera, projection, pointer picking and accessible map |
+| `src/components/admin` | Analytics charts, searchable seat register and hall management |
+| `src/server/router.ts` | Typed procedures, role middleware, input validation and booking rules |
+| `src/server/auth.ts` | Email login, salted password hashes, opaque database sessions and logout |
+| `src/server/schema.ts`, `drizzle` | Drizzle tables, indexes and versioned SQLite migrations |
+| `src/server/local.ts` | Node's built-in SQLite driver wired through Drizzle's SQLite proxy |
+| `src/server/seed.ts`, `src/server/schedule.ts` | Sample halls and bookings, rolling theatre schedule |
+| `src/lib` | Movie data, labels, India time formatting and tRPC client types |
+| `hosted` | Optional hosted Worker entry and D1 adapter using the same React components and tRPC router |
+| `tests` | Booking, persistence, role separation, camera and adapter checks |
+
+The T3 implementation uses Next.js, TypeScript, React, tRPC, TanStack Query, Drizzle, Zod and Tailwind. It uses database-backed session authentication. Three.js handles the perspective camera, transforms and interpolation. A custom Canvas 2D renderer projects the 3D geometry and textures onto the screen, so WebGL is optional.
+
+## Booking and camera behaviour
+
+- **All-or-nothing checkout.** The primary key combines hall, UTC show start and seat. One multi-row SQL insert commits all selected seats together. A collision fails the entire attempt. The UI refreshes availability and keeps other valid selections. Selection itself never holds seats.
+- **Live availability.** Same-browser tabs get a broadcast after confirmation. Other active seat viewers poll every 2.5 seconds and fetch again on focus. The server rechecks the hall, time, layout, price and seat uniqueness at checkout. Groups can book 1–10 distinct seats.
+- **Private data.** Public availability returns only seat labels. Ticket queries use the authenticated user. Each admin procedure checks the current role, and direct visits to `/admin` require an admin session. Session cookies are HTTP-only, expire after seven days and are revoked at sign-out.
+- **Hall changes.** Rows range from 3 to 14 and columns from 4 to 20. A guarded deletion and restrictive foreign key protect halls with any ticket history. At least one hall must remain. Deleting an empty hall also removes its generated showtimes. Names are unique ignoring ASCII case.
+- **Programme.** The schedule covers today and four more dates in Asia/Kolkata. A fixed rotation assigns five non-overlapping daily slots per hall. Started shows close automatically. The sample reservations are inserted on first use and eventually become history. To try a fresh programme without losing existing data, point `LUMEN_DB` at a new SQLite filename and restart the server.
+- **Analytics.** Bookings count distinct references. Occupancy divides booked seats by total capacity across upcoming shows. Revenue sums face values in rupees. These are demo sales figures. The seat register retains past bookings.
+- **3D preview.** The overview cuts away the nearest walls as you orbit. Seated previews turn around the eye position, with the side walls, ceiling, rear exits and other rows visible. Three.js rays intersect the closest chair in the current view, so rotated views preserve seat labels and availability. The geometry uses a 1.33 m row pitch, a 0.264 m rise per row and an eye height of 1.22 m above the tier. Screen aspect ratio depends on the format. Position, field of view and orientation ease between views, including mid-transition changes. Reduced-motion preferences skip the animation. All dimensions are illustrative. Preview distances and angles refer to the centre of the virtual screen.
+
+## Storage and deployment
+
+For SQLite installations, Next.js needs a writable persistent volume for the SQLite database and its WAL files. Keep the migrations directory alongside the app. Use a single database shared by all requests. The hosted Worker uses Supabase when configured. With all three cloud settings absent it uses D1. These stores are independent. The optional Worker bundle lives in `dist/server/index.js` after a build. No hosted account is needed to run the Next.js app.
+
+**Before sharing beyond a trusted demo**, register your own account, verify its identity and use the local promotion command for SQLite or the SQL above for Supabase. Set `LUMEN_DEMO=false` on the server and restart to disable both shortcuts and demo sessions. Use HTTPS, add rate limiting and email verification, and review account recovery, data retention and backups before accepting real customer information. Use a fresh database and replace the sample records and artwork for a real venue. The project has no payment processor, refunds, real venue integration or email delivery.
+
+Film art was generated for this demo. Showtimes, venues, ratings, customers and sales are illustrative. Font licences are in `public/fonts`.

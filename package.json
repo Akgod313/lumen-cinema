@@ -1,0 +1,51 @@
+{
+  "name": "lumen-cinema",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:classic": "node scripts/dev.mjs --classic",
+    "build": "next build --webpack && npm run build:hosted",
+    "start": "node --use-system-ca ./node_modules/next/dist/bin/next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:seed": "node --import tsx scripts/seed.ts",
+    "db:promote:clerk": "node --use-system-ca --env-file=.env.local --import tsx scripts/promote-clerk.ts",
+    "db:promote": "node --import tsx scripts/promote.ts",
+    "build:hosted": "node hosted/build.mjs"
+  },
+  "dependencies": {
+    "@clerk/backend": "3.41.0",
+    "@clerk/nextjs": "7.15.3",
+    "@fontsource-variable/manrope": "^5.2.5",
+    "@fontsource-variable/space-grotesk": "^5.2.5",
+    "@tanstack/react-query": "^5.90.12",
+    "@trpc/client": "^11.8.1",
+    "@trpc/server": "^11.8.1",
+    "drizzle-orm": "^0.45.1",
+    "lucide-react": "^0.562.0",
+    "next": "^16.2.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "three": "^0.182.0",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/node": "^24.10.4",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.182.0",
+    "drizzle-kit": "^0.31.8",
+    "esbuild": "^0.27.2",
+    "postcss": "^8.5.6",
+    "prettier": "^3.7.4",
+    "tailwindcss": "^4.1.18",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

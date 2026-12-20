@@ -1,0 +1,71 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  primaryKey,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+
+export const users = sqliteTable("users", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull().unique(),
+  role: text({ enum: ["user", "admin"] })
+    .notNull()
+    .default("user"),
+  password: text(),
+});
+export const sessions = sqliteTable("sessions", {
+  key: text().primaryKey(),
+  userId: text()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expires: integer().notNull(),
+});
+export const halls = sqliteTable(
+  "halls",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    rows: integer().notNull(),
+    cols: integer().notNull(),
+    format: text({ enum: ["IMAX", "Dolby Atmos", "2D"] }).notNull(),
+    price: integer().notNull(),
+    rotation: integer().notNull(),
+  },
+  (t) => [uniqueIndex("hall_name").on(sql`lower(${t.name})`)],
+);
+
+// One row per admission. A single multi-row INSERT is the atomic reservation.
+// The booking ID groups admissions into a receipt, even for nonadjacent seats.
+export const admissions = sqliteTable(
+  "admissions",
+  {
+    hallId: text()
+      .notNull()
+      .references(() => halls.id, { onDelete: "restrict" }),
+    start: integer().notNull(),
+    seat: text().notNull(),
+    bookingId: text().notNull(),
+    bookedAt: integer().notNull(),
+    movieId: text().notNull(),
+    price: integer().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.hallId, t.start, t.seat] }),
+    index("user_bookings").on(t.userId),
+    index("show_time").on(t.start),
+  ],
+);
+export const settings = sqliteTable("settings", {
+  key: text().primaryKey(),
+  value: text().notNull(),
+});
+export type Hall = typeof halls.$inferSelect;
+export type PublicUser = Omit<typeof users.$inferSelect, "password">;
+export type Admission = typeof admissions.$inferSelect;
