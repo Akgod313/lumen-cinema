@@ -1,3 +1,4 @@
+import { priceList, priceRange } from "../lib/pricing";
 import { capacity, planSize } from "@/lib/seatPlan";
 import { useState } from "react";
 import { ChevronLeft, MapPin } from "lucide-react";
@@ -94,8 +95,7 @@ export function Showtimes({
               <div className="show-desc">
                 <h3>{film ? hall.name : movie.title}</h3>
                 <p className="muted mono">
-                  {film ? hall.format : movie.duration + " · English"} ·{" "}
-                  {money(hall.price)} per seat
+                  {film ? hall.format : movie.duration + " · English"}
                 </p>
               </div>
               <div className="slots">
@@ -107,6 +107,9 @@ export function Showtimes({
                     onClick={() => choose(s, format)}
                   >
                     <span>{time(s.start)}</span>
+                    <small className="show-price">
+                      {priceRange(priceList(hall, s.start))}
+                    </small>
                     <small>
                       {s.sold >= capacity(s.hall)
                         ? "Sold out"
@@ -155,7 +158,10 @@ export function Cinemas({
             <p className="eyebrow mb-2">{h.format}</p>
             <h3>{h.name}</h3>
             <p className="muted mono mt-1">
-              {capacity(h)} seats · {money(h.price)} per seat
+              {capacity(h)} seats ·{" "}
+              {h.pricing?.rules.length
+                ? "Prices by show"
+                : money(h.price) + " per seat"}
             </p>
             <button
               className="secondary mt-6"

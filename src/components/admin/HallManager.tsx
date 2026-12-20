@@ -1,3 +1,4 @@
+import { PricingEditor } from "./PricingEditor";
 import { ImportHall } from "./ImportHall";
 import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import type { Hall } from "@/server/schema";
 import { Modal, Notice, Select } from "../UI";
 
 export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
+  const [pricing, setPricing] = useState<Hall | null>(null);
   const [importing, setImporting] = useState(false);
   const [target, setTarget] = useState<Hall | "new" | null>(null);
   const [cols, columns] = useState(12),
@@ -56,6 +58,13 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
           </button>
         </div>
       </div>
+      {pricing && (
+        <PricingEditor
+          hall={pricing}
+          shows={data.upcoming.filter((s) => s.hall.id === pricing.id)}
+          close={() => setPricing(null)}
+        />
+      )}
       {importing && <ImportHall close={() => setImporting(false)} />}
       <div className="hall-register panel">
         {data.rooms.map((h) => {
@@ -67,7 +76,12 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
               <div>
                 <h3>{h.name}</h3>
                 <p className="muted mono">
-                  {h.format} · {money(h.price)} per seat
+                  {h.format} · {money(h.price)} default
+                  {h.pricing?.rules.length
+                    ? " · " +
+                      h.pricing.rules.length +
+                      (h.pricing.rules.length === 1 ? " rule" : " rules")
+                    : ""}
                 </p>
               </div>
               <div>
@@ -85,14 +99,19 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
                       : "No tickets on record"}
                 </p>
               </div>
-              <button
-                className="danger"
-                disabled={count > 0 || data.rooms.length === 1}
-                onClick={() => open(h)}
-              >
-                <Trash2 size={17} />
-                Delete hall
-              </button>
+              <div className="hall-actions">
+                <button className="secondary" onClick={() => setPricing(h)}>
+                  Set prices
+                </button>
+                <button
+                  className="danger"
+                  disabled={count > 0 || data.rooms.length === 1}
+                  onClick={() => open(h)}
+                >
+                  <Trash2 size={17} />
+                  Delete hall
+                </button>
+              </div>
             </article>
           );
         })}

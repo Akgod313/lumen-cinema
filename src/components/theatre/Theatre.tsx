@@ -1,5 +1,7 @@
+import type { Prices } from "../../lib/pricing";
+import { money } from "@/lib/catalog";
 import { planSize, seatSlope, type Plan } from "../../lib/seatPlan";
-import { useRef, useEffect, useState, useMemo } from "react";
+import { useLayoutEffect, useRef, useEffect, useState, useMemo } from "react";
 import {
   Plus,
   Minus,
@@ -22,6 +24,7 @@ import { roomGeometry, sightline } from "./layout";
 import { TheatreScene } from "./scene";
 type Props = {
   hall: Hall;
+  prices?: Prices;
   movieId: string;
   taken: string[];
   selected: string[];
@@ -31,6 +34,8 @@ type Props = {
 };
 export function Theatre(props: Props) {
   const { hall, movieId, preview, taken, selected, toggle, focus } = props;
+  const [zoomMap, setZoomMap] = useState(false);
+  const { prices } = props;
   const [map, setMap] = useState(false);
   const [auto, setAuto] = useState(true);
   const [latest, setLatest] = useState("");
@@ -156,6 +161,7 @@ export function Theatre(props: Props) {
         showHint(
           over
             ? over.id +
+                (prices ? " · " + money(prices[over.id]) : "") +
                 (selected.includes(over.id)
                   ? " · Deselect"
                   : auto
@@ -305,6 +311,8 @@ export function Theatre(props: Props) {
         {map && (
           <div hidden={!activeMap}>
             <SeatMap
+              prices={prices}
+              zoom={zoomMap}
               hall={hall}
               taken={taken}
               selected={selected}
@@ -358,6 +366,7 @@ export function Theatre(props: Props) {
               <div className="seat-hud">
                 <strong className="mono" aria-live="polite">
                   Row {preview[0]} · Seat {preview.slice(1)}
+                  {prices && " · " + money(prices[preview])}
                 </strong>
                 <button className="secondary" onClick={overview}>
                   Return to overview
@@ -416,7 +425,16 @@ export function Theatre(props: Props) {
               <span aria-hidden="true" />
               Preview on select
             </button>
-            {last ? (
+            {activeMap && hall.layout ? (
+              <button
+                className="secondary map-zoom"
+                aria-pressed={zoomMap}
+                onClick={() => setZoomMap(!zoomMap)}
+              >
+                {zoomMap ? <Minimize size={15} /> : <Maximize size={15} />}
+                {zoomMap ? "Fit map" : "Enlarge map"}
+              </button>
+            ) : last ? (
               <button className="direct-preview" onClick={() => focus(last)}>
                 <ScanEye size={18} />
                 View from {last}
@@ -437,14 +455,20 @@ export function Theatre(props: Props) {
   );
 }
 function SeatMap({
+  prices,
+  zoom,
   hall,
   taken,
   selected,
   toggle,
-}: Pick<Props, "hall" | "taken" | "selected" | "toggle">) {
+}: Pick<Props, "hall" | "taken" | "selected" | "toggle" | "prices"> & {
+  zoom: boolean;
+}) {
   if (hall.layout)
     return (
       <PlanMap
+        prices={prices}
+        zoom={zoom}
         layout={hall.layout}
         selected={selected}
         taken={taken}
@@ -453,59 +477,81 @@ function SeatMap({
     );
   const gaps = aisleAfter(hall.cols);
   return (
-    <div className="seatmap">
-      <div className="map-content">
-        <div className="map-screen">SCREEN</div>
-        {Array.from({ length: hall.rows }, (_, r) => (
-          <div className="map-row" key={r}>
-            <span>{rowName(r)}</span>
-            {Array.from({ length: hall.cols }, (_, c) => {
-              const id = label(r, c);
-              return (
-                <button
-                  key={id}
-                  style={{ marginLeft: gaps.includes(c) ? 18 : 0 }}
-                  disabled={taken.includes(id)}
-                  aria-label={"Seat " + id}
-                  aria-pressed={selected.includes(id)}
-                  onClick={() => toggle(id)}
-                >
-                  {c + 1}
-                </button>
-              );
-            })}
-            <span>{rowName(r)}</span>
-          </div>
-        ))}
+    <div className="drawing-map">
+      <div className="map-tools">
+        <span className="mono">Screen</span>
+      </div>
+      <div className="seatmap">
+        <div className="map-content">
+          {Array.from({ length: hall.rows }, (_, r) => (
+            <div className="map-row" key={r}>
+              <span>{rowName(r)}</span>
+              {Array.from({ length: hall.cols }, (_, c) => {
+                const id = label(r, c);
+                return (
+                  <button
+                    key={id}
+                    style={{ marginLeft: gaps.includes(c) ? 18 : 0 }}
+                    disabled={taken.includes(id)}
+                    aria-label={"Seat " + id}
+                    title={prices ? id + " · " + money(prices[id]) : id}
+                    aria-description={prices ? money(prices[id]) : undefined}
+                    aria-pressed={selected.includes(id)}
+                    onClick={() => toggle(id)}
+                  >
+                    {c + 1}
+                  </button>
+                );
+              })}
+              <span>{rowName(r)}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
 function PlanMap({
+  prices,
+  zoom,
   layout,
   taken,
   selected,
   toggle,
-}: Pick<Props, "taken" | "selected" | "toggle"> & { layout: Plan }) {
-  const [zoom, setZoom] = useState(false);
+}: Pick<Props, "taken" | "selected" | "toggle" | "prices"> & {
+  layout: Plan;
+  zoom: boolean;
+}) {
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = viewport.current!;
+    const center = () => {
+      if (node.clientWidth)
+        node.scrollLeft = (node.scrollWidth - node.clientWidth) / 2;
+    };
+    center();
+    node.scrollTop = 0;
+    const observer = new ResizeObserver(center);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [zoom]);
   const { width, height } = planSize(layout);
   const w = width + 1.3,
     h = height + 1.3;
   return (
     <div className="drawing-map">
-      <div className="map-tools">
+      <div className={"map-tools" + (zoom ? " enlarged" : "")}>
         <span className="mono">Screen</span>
-        <button className="secondary" onClick={() => setZoom(!zoom)}>
-          {zoom ? "Fit map" : "Enlarge map"}
-        </button>
       </div>
-      <div className="map-window">
+      <div className="map-window" ref={viewport}>
         <div
           className="map-sheet"
           style={{
             aspectRatio: w + "/" + h,
-            width: zoom ? w * 38 : "min(100%, " + (w / h) * 95 + "cqh)",
+            width: zoom
+              ? "max(160%, " + w * 40 + "px)"
+              : "min(100%, " + (w / h) * 95 + "cqh)",
           }}
         >
           {layout.map((row, r) =>
@@ -515,7 +561,8 @@ function PlanMap({
                 <button
                   key={id}
                   aria-label={"Seat " + id}
-                  title={id}
+                  title={prices ? id + " · " + money(prices[id]) : id}
+                  aria-description={prices ? money(prices[id]) : undefined}
                   disabled={taken.includes(id)}
                   aria-pressed={selected.includes(id)}
                   onClick={() => toggle(id)}

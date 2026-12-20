@@ -276,13 +276,6 @@
   min-width: max-content;
   margin: auto;
 }
-.map-screen {
-  width: 80%;
-  margin: 0 auto 24px;
-  text-align: center;
-  border-top: 3px solid var(--color-neutral-light);
-  padding: 9px;
-}
 .map-row {
   display: flex;
   align-items: center;
@@ -566,11 +559,10 @@
   background: var(--bg-canvas);
 }
 .map-tools {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  margin: 0 0 8px;
+  display: grid;
+  place-items: center;
+  padding: 8px 0 12px;
+  flex: none;
 }
 .map-tools span {
   text-align: center;
@@ -578,13 +570,28 @@
   letter-spacing: 0.16em;
   font-size: 0.72rem;
   border-top: 2px solid var(--color-neutral-light);
-  width: 45%;
-  padding-top: 4px;
+  width: 48%;
+  padding-top: 5px;
 }
-.map-tools .secondary {
-  padding: 6px 10px;
-  min-height: 32px;
-  font-size: 0.8rem;
+.map-tools.enlarged span {
+  width: 86%;
+  font-size: 0.91rem;
+  border-top-width: 4px;
+}
+.viewer-foot .map-zoom {
+  font-size: 0.82rem;
+  padding: 6px 12px;
+  min-height: 34px;
+}
+.drawing-map .seatmap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+}
+.map-window,
+.drawing-map .seatmap {
+  scrollbar-gutter: stable both-edges;
 }
 .map-window {
   overflow: auto;
@@ -628,4 +635,62 @@
   .map-sheet button span {
     display: none;
   }
+}
+
+.seat-cost {
+  font-size: 0.8rem;
+}
+.rate-guide {
+  margin: 8px 0 14px;
+  font-size: 0.84rem;
+}
+.rate-guide summary {
+  cursor: pointer;
+  color: var(--color-neutral-light);
+}
+.rate-guide dl {
+  padding-top: 8px;
+  max-height: 185px;
+  overflow: auto;
+}
+.rate-guide dl div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+.rate-guide dt {
+  overflow-wrap: anywhere;
+}
+.rate-guide dd {
+  font-family: var(--code);
+  white-space: nowrap;
+}
+.new-quote {
+  margin: 10px 0;
+  font-size: 0.9rem;
+}
+.new-quote button {
+  margin-top: 8px;
+  width: 100%;
+}
+@media (max-width: 420px) {
+  .viewer-foot .map-zoom {
+    padding-inline: 8px;
+  }
+  .viewer-foot .map-zoom svg {
+    display: none;
+  }
+}
+
+.slot small.show-price:before {
+  display: none;
+}
+.slot .show-price {
+  font-family: var(--code);
+  margin: 4px 0;
+  color: var(--text-primary);
+}
+.chosen > div {
+  flex-wrap: wrap;
 }

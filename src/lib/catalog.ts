@@ -79,6 +79,7 @@ export type Ticket = {
   hall: Hall;
   price: number;
   seats: string[];
+  seatPrices: Record<string, number>;
 };
 export const money = (value: number) => "₹" + value.toLocaleString("en-IN");
 export function date(

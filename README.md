@@ -141,3 +141,11 @@ Open **Dashboard → Cinema halls → Import plan** with an admin account. Choos
 4. Enter the hall name, format and price. **Create hall** adds a new hall with daily showtimes. Existing halls and reservations keep their original seat labels. Use **Add hall** for a standard rectangle.
 
 The imported coordinates are stored in `halls.layout`, ordered by row and seat, in hundredths of the typical centre spacing. A null value uses the original rectangular layout. Apply the second Supabase migration to existing cloud projects before deploying the importer. SQLite automatically applies the new Drizzle migration on startup.
+
+## Seat pricing
+
+Open Dashboard → Cinema halls → Set prices. Set the hall default or add up to 600 rules per hall, each in whole rupees from ₹50 to ₹5,000. Combine a row or seat with a recurring weekday, calendar date and/or showtime in IST. Choose **Add rule**, check the preview for an upcoming show and seat, then choose **Save prices**.
+
+For matching rules, a seat takes priority over its row, then the hall. Within the same scope, a specific date takes priority over a weekday, then every day. A specific time wins within the same day choice. With no match the hall default applies. Customers review changed prices before confirmation. Tickets and reports use the amounts recorded per admission at booking.
+
+Apply the dynamic seat pricing migration after the seating plan migration before releasing the new server. Existing halls keep their original default and start without rules.

@@ -1,3 +1,4 @@
+import { slots as times } from "../lib/pricing";
 import { films, showId, type Show } from "../lib/catalog";
 import type { Hall } from "./schema";
 export const day = 86400000;
@@ -7,7 +8,7 @@ export const midnight = (ms: number) =>
 // Each room has an immutable rotation. A show is identified by room and UTC epoch.
 // The five films have fixed programming slots with at least 30 min for cleaning.
 const lineup = [films[2], films[0], films[1], films[3], films[4]];
-const slots = [9 * 60, 12 * 60 + 35, 16 * 60 + 10, 19 * 60 + 45, 23 * 60 + 20];
+const slots = times.map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));
 export function schedule(halls: Hall[], now = Date.now()): Show[] {
   const shows: Show[] = [];
   for (let d = 0; d < 5; d++)

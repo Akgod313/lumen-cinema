@@ -27,6 +27,7 @@ test("analytics count physical seats once and include empty shows but exclude hi
   const small = {
     id: "a",
     layout: null,
+    pricing: null,
     name: "Studio",
     rows: 5,
     cols: 8,

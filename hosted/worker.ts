@@ -7,9 +7,9 @@ import { getUser } from "../src/server/auth";
 declare const BUNDLE: Record<string, [string, string]>;
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lumen — Cinema tickets</title><link rel="icon" href="/mark.svg?v=8"><link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/space-grotesk.woff2">
-<link rel="stylesheet" href="/cinema.css?v=8"><link rel="preload" as="image" href="/art/interstellar-wide.webp">
-</head><body><div id="app"></div><script type="module" src="/client.js?v=8"></script></body></html>`;
+<title>Lumen — Cinema tickets</title><link rel="icon" href="/mark.svg?v=9"><link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/space-grotesk.woff2">
+<link rel="stylesheet" href="/cinema.css?v=9"><link rel="preload" as="image" href="/art/interstellar-wide.webp">
+</head><body><div id="app"></div><script type="module" src="/client.js?v=9"></script></body></html>`;
 export default {
   async fetch(
     request: Request,

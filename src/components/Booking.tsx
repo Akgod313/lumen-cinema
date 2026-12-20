@@ -1,3 +1,4 @@
+import { cost, priceList, priceRange, type Prices } from "../lib/pricing";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Eye, Ticket as TicketIcon, X } from "lucide-react";
@@ -37,19 +38,33 @@ export default function Booking({
     film = filmById(show.movieId),
     key = { hallId: hall.id, start };
   const {
-    data: taken,
+    data: quote,
     error,
     refetch,
   } = useQuery({
-    queryKey: ["seats", show.id],
-    queryFn: () => api.seats.query(key),
+    queryKey: ["availability", show.id],
+    queryFn: () => api.availability.query(key),
     refetchInterval: (query) =>
       errorCode(query.state.error) === "NOT_FOUND" ? false : 2500,
     staleTime: 0,
     retry: false,
   });
+  const taken = quote?.taken,
+    prices = quote?.prices ?? priceList(hall, start);
+  const total = cost(prices, selected);
+  const [accepted, setAccepted] = useState<Prices>({});
+  const changed = selected.some(
+    (id) => accepted[id] !== undefined && accepted[id] !== prices[id],
+  );
+  useEffect(() => {
+    if (quote)
+      setAccepted((previous) =>
+        Object.keys(previous).length ? previous : quote.prices,
+      );
+  }, [quote]);
   const book = useMutation({
-    mutationFn: () => api.book.mutate({ ...key, seats: selected }),
+    mutationFn: () =>
+      api.book.mutate({ ...key, seats: selected, version: quote!.version }),
     onSuccess: (ticket) => {
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel("lumen-seats");
@@ -101,6 +116,7 @@ export default function Booking({
     } else if (selected.length === 10)
       setNote("Up to 10 seats can be booked together.");
     else {
+      setAccepted((prev) => ({ ...prev, [seat]: prices[seat] }));
       setSeats([...selected, seat].sort(bySeat));
       if (openPreview) focus(seat);
     }
@@ -139,6 +155,7 @@ export default function Booking({
         ) : taken ? (
           <Theatre
             hall={hall}
+            prices={prices}
             movieId={film.id}
             taken={taken}
             selected={selected}
@@ -161,6 +178,7 @@ export default function Booking({
               </small>
             </div>
           </div>
+          {quote && <RateGuide prices={prices} />}
           <div className="row-label">
             <b>Selected seats</b>
             <span>{selected.length} / 10</span>
@@ -174,6 +192,7 @@ export default function Booking({
               {selected.map((s) => (
                 <div key={s} className={preview === s ? "focused" : ""}>
                   <b>{s}</b>
+                  <span className="mono seat-cost">{money(prices[s])}</span>
                   <button
                     className="peek"
                     aria-label={
@@ -199,21 +218,35 @@ export default function Booking({
             </div>
           )}
           <div className="totals">
-            <div className="row-label muted">
-              <span>
-                {selected.length} × {money(hall.price)}
-              </span>
-              <span>{money(hall.price * selected.length)}</span>
-            </div>
+            {changed && (
+              <div role="alert" className="new-quote">
+                Seat prices changed. Review your new total before booking.
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setAccepted(prices);
+                    book.reset();
+                  }}
+                >
+                  Accept updated prices
+                </button>
+              </div>
+            )}
             <div className="row-label">
               <b>Total</b>
-              <strong>{money(hall.price * selected.length)}</strong>
+              <strong>{money(total)}</strong>
             </div>
             <Notice>{note || message(book.error)}</Notice>
             <button
               className="primary"
               onClick={() => (user ? book.mutate() : signIn(selected))}
-              disabled={!taken || !selected.length || !!error || book.isPending}
+              disabled={
+                changed ||
+                !taken ||
+                !selected.length ||
+                !!error ||
+                book.isPending
+              }
             >
               <TicketIcon size={19} />
               {book.isPending
@@ -227,5 +260,42 @@ export default function Booking({
         </aside>
       </div>
     </main>
+  );
+}
+
+function RateGuide({ prices }: { prices: Prices }) {
+  const values = new Set(Object.values(prices));
+  if (values.size === 1)
+    return <p className="muted rate-guide">{priceRange(prices)} per seat</p>;
+  const rows = Array.from(new Set(Object.keys(prices).map((id) => id[0])));
+  return (
+    <details className="rate-guide">
+      <summary>Seat prices · {priceRange(prices)}</summary>
+      <dl>
+        {rows.map((row) => {
+          const ids = Object.keys(prices)
+            .filter((id) => id[0] === row)
+            .sort(bySeat);
+          const runs: string[][] = [];
+          for (const id of ids) {
+            const last = runs.at(-1);
+            if (last && prices[last[0]] === prices[id]) last.push(id);
+            else runs.push([id]);
+          }
+          return runs.map((group) => (
+            <div key={group[0]}>
+              <dt>
+                {group.length === ids.length
+                  ? "Row " + row
+                  : group.length === 1
+                    ? group[0]
+                    : group[0] + "–" + group.at(-1)}
+              </dt>
+              <dd>{money(prices[group[0]])}</dd>
+            </div>
+          ));
+        })}
+      </dl>
+    </details>
   );
 }

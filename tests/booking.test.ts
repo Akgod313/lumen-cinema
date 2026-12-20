@@ -1,3 +1,4 @@
+import { showClock, priceList, cost } from "../src/lib/pricing";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -323,6 +324,15 @@ test("imported halls only sell seats present on the approved drawing", async (t)
     (s) => s.hall.id === hall.id,
   )!;
   assert.deepEqual(show.hall.layout, layout);
+  await assert.rejects(
+    admin.admin.setPricing({
+      id: hall.id,
+      price: 300,
+      version: 0,
+      rules: [{ target: "A5", price: 475, day: "*", time: "*" }],
+    }),
+    { code: "BAD_REQUEST" },
+  );
   assert.equal(roomGeometry(show.hall).seats.length, 36);
   const key = { hallId: hall.id, start: show.start };
   await assert.rejects(user.book({ ...key, seats: ["B26", "A5"] }), {
@@ -335,4 +345,113 @@ test("imported halls only sell seats present on the approved drawing", async (t)
   await assert.rejects(admin.admin.remove({ id: hall.id }), {
     code: "CONFLICT",
   });
+});
+
+test("only admins can save valid prices and each edit needs the latest version", async (t) => {
+  const { admin, user, guest, close, key, show } = await setup();
+  t.after(close);
+  const base = { id: key.hallId, price: 375, version: 0, rules: [] };
+  await assert.rejects(guest.admin.setPricing(base), { code: "UNAUTHORIZED" });
+  await assert.rejects(user.admin.setPricing(base), { code: "FORBIDDEN" });
+  const rule = { day: "*", time: "*", target: "A1", price: 400 };
+  for (const invalid of [
+    { day: "2026-02-30" },
+    { time: "09:01" },
+    { target: "N40" },
+    { target: "*" },
+    { price: 49 },
+    { price: 50.5 },
+    { price: 5001 },
+  ]) {
+    await assert.rejects(
+      admin.admin.setPricing({ ...base, rules: [{ ...rule, ...invalid }] }),
+      { code: "BAD_REQUEST" },
+    );
+  }
+  await assert.rejects(
+    admin.admin.setPricing({ ...base, rules: [rule, rule] }),
+    { code: "BAD_REQUEST" },
+  );
+  assert.equal((await guest.availability(key)).prices.A1, show.hall.price);
+  assert.equal(await admin.admin.setPricing(base), 1);
+  await assert.rejects(admin.admin.setPricing(base), { code: "CONFLICT" });
+  await assert.rejects(user.book({ ...key, seats: ["A1"] }), {
+    code: "CONFLICT",
+  });
+  assert.deepEqual(await guest.seats(key), []);
+  assert.equal((await guest.availability(key)).prices.A1, 375);
+});
+test("mixed admission prices survive later edits in tickets, breakdown and revenue", async (t) => {
+  const { admin, user, guest, close, key } = await setup();
+  t.after(close);
+  const { day, time, date } = showClock(key.start);
+  const rules = [
+    { day, time: "*", target: "*", price: 200 },
+    { day: "*", time, target: "A", price: 425 },
+    { day: date, time, target: "A1", price: 555 },
+  ];
+  const rates = { id: key.hallId, price: 300, version: 0, rules };
+  const version = await admin.admin.setPricing(rates);
+  const quote = await guest.availability(key);
+  assert.equal(quote.version, version);
+  const expected = { A1: 555, A2: 425, B1: 200 };
+  const request = {
+    ...key,
+    version,
+    seats: Object.keys(expected),
+    seatPrices: { A1: 1 },
+    price: 1,
+  };
+  const sold = await user.book(request);
+  assert.deepEqual(sold.seatPrices, expected);
+  assert.equal(cost(quote.prices, request.seats), 1180);
+  await admin.admin.setPricing({ ...rates, version, rules: [], price: 475 });
+  assert.equal((await guest.availability(key)).prices.B2, 475);
+  assert.deepEqual((await user.tickets())[0].seatPrices, expected);
+  const rows = await admin.admin.breakdown(key);
+  assert.deepEqual(
+    Object.fromEntries(rows.map((r) => [r.seat, r.price])),
+    expected,
+  );
+  assert.equal(
+    (await admin.admin.overview()).results.find(
+      (r) => r.hallId === key.hallId && r.start === key.start,
+    )?.revenue,
+    1180,
+  );
+});
+test("date beats weekday, exact time breaks ties, and seat overrides row in IST", async (t) => {
+  const { show, close } = await setup();
+  t.after(close);
+  const start = Date.parse("2026-12-25T14:15:00Z");
+  assert.deepEqual(showClock(start), {
+    day: "Friday",
+    time: "19:45",
+    date: "2026-12-25",
+  });
+  const rates = [
+    { target: "*", day: "Friday", time: "19:45", price: 300 },
+    { target: "*", day: "2026-12-25", time: "*", price: 400 },
+    { target: "*", day: "2026-12-25", time: "19:45", price: 450 },
+    { target: "A", day: "*", time: "*", price: 550 },
+    { target: "A1", day: "*", time: "*", price: 650 },
+  ];
+  for (const rules of [rates, [...rates].reverse()]) {
+    const hall = { ...show.hall, pricing: { version: 1, rules } };
+    const prices = priceList(hall, start);
+    assert.deepEqual([prices.A1, prices.A2, prices.B1], [650, 550, 450]);
+    assert.equal(priceList(hall, start - 215 * 60000).B1, 400);
+    assert.equal(priceList(hall, start + 7 * 86400000).B1, 300);
+    assert.equal(priceList(hall, start + 86400000).B1, hall.price);
+    assert.equal(
+      priceList(
+        {
+          ...hall,
+          pricing: { version: 1, rules: rules.filter((r) => r.price !== 450) },
+        },
+        start,
+      ).B1,
+      400,
+    );
+  }
 });

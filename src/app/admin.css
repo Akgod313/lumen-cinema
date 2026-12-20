@@ -535,3 +535,82 @@
     padding-inline: 6px;
   }
 }
+
+.pricing-editor,
+.pricing-editor label,
+.pricing-editor input,
+.pricing-editor section {
+  min-width: 0;
+}
+.pricing-editor {
+  border: 0;
+  padding: 0;
+}
+.price-fields,
+.price-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.price-fields .hint {
+  grid-column: span 3;
+  align-self: center;
+}
+.price-rules {
+  border-block: 1px solid var(--border-subtle);
+  padding: 16px 0;
+}
+.price-rules .hint {
+  margin-top: 6px;
+}
+.price-rules .price-fields,
+.price-rules ul {
+  margin-top: 14px;
+}
+.price-rules ul {
+  max-height: 175px;
+  overflow: auto;
+}
+.price-rules li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-block: 4px;
+}
+.price-rules li span {
+  flex: 1;
+}
+.price-rules .price-date {
+  grid-column: span 2;
+}
+.price-preview {
+  grid-template-columns: minmax(0, 1fr) 110px;
+}
+.price-preview p {
+  grid-column: 1/-1;
+  font-size: 0.875rem;
+}
+.price-preview b {
+  color: var(--color-accent-mint);
+}
+@media (max-width: 680px) {
+  .price-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .price-fields .hint {
+    grid-column: span 1;
+  }
+  .price-fields button {
+    padding-inline: 6px;
+  }
+  .price-preview {
+    grid-template-columns: minmax(0, 1fr) 86px;
+  }
+  .price-rules li {
+    gap: 0;
+    font-size: 0.8rem;
+  }
+}

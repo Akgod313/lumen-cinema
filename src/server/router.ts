@@ -1,3 +1,4 @@
+import { priceList, ruleError } from "../lib/pricing";
 import { planError } from "../lib/seatPlan";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq, desc, sql, asc } from "drizzle-orm";
@@ -113,6 +114,32 @@ async function activeShow(db: Store, input: z.infer<typeof showKey>) {
     });
   return show;
 }
+async function reserved(db: Store, input: z.infer<typeof showKey>) {
+  return (
+    await query(db, "seats", input, (db) =>
+      db
+        .select({ seat: admissions.seat })
+        .from(admissions)
+        .where(occupied(input)),
+    )
+  ).map((row) => row.seat);
+}
+const amount = z.number().int().min(50).max(5000);
+const pricingInput = z.object({
+  id: showKey.shape.hallId,
+  price: amount,
+  version: z.number().int().min(0).max(2147483646),
+  rules: z
+    .array(
+      z.object({
+        target: z.string().regex(/^(?:\*|[A-N](?:[1-9]|[1-3]\d|40)?)$/),
+        day: z.string().min(1).max(10),
+        time: z.string().min(1).max(5),
+        price: amount,
+      }),
+    )
+    .max(600),
+});
 export const appRouter = t.router({
   me: t.procedure.query(({ ctx }) => ({ user: ctx.user, demo: ctx.demo })),
   login: passwordAuth.input(credentials).mutation(async ({ ctx, input }) => {
@@ -184,18 +211,20 @@ export const appRouter = t.router({
   }),
   seats: t.procedure.input(showKey).query(async ({ ctx, input }) => {
     await activeShow(ctx.db, input);
-    return (
-      await query(ctx.db, "seats", input, (db) =>
-        db
-          .select({ seat: admissions.seat })
-          .from(admissions)
-          .where(occupied(input)),
-      )
-    ).map((row) => row.seat);
+    return reserved(ctx.db, input);
+  }),
+  availability: t.procedure.input(showKey).query(async ({ ctx, input }) => {
+    const { hall, start } = await activeShow(ctx.db, input);
+    return {
+      taken: await reserved(ctx.db, input),
+      prices: priceList(hall, start),
+      version: hall.pricing?.version ?? 0,
+    };
   }),
   book: auth
     .input(
       showKey.extend({
+        version: z.number().int().nonnegative().default(0),
         seats: z
           .array(z.string().regex(/^[A-N][1-9][0-9]?$/))
           .min(1)
@@ -214,6 +243,12 @@ export const appRouter = t.router({
           code: "BAD_REQUEST",
           message: "Choose distinct seats inside this hall.",
         });
+      if ((hall.pricing?.version ?? 0) !== input.version)
+        conflict("Prices changed. Check the updated total and confirm again.");
+      const prices = priceList(hall, start);
+      const seatPrices = Object.fromEntries(
+        seats.map((id) => [id, prices[id]]),
+      );
       const bookingId = crypto
         .randomUUID()
         .replaceAll("-", "")
@@ -224,17 +259,26 @@ export const appRouter = t.router({
         start,
         movieId,
         bookedAt: Date.now(),
-        price: hall.price,
+        price: seatPrices[seats[0]],
       };
       try {
         await query(
           ctx.db,
           "book",
-          { ...details, hallId: hall.id, seats, userId: ctx.user.id },
+          {
+            ...details,
+            hallId: hall.id,
+            seats,
+            userId: ctx.user.id,
+            seatPrices,
+            version: input.version,
+          },
           (db) =>
             db.insert(admissions).values(
               seats.map((seat) => ({
                 ...details,
+                // Abort the entire multi-seat INSERT if management changed the quote since the read.
+                price: sql`case when (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id})=${input.version} then ${seatPrices[seat]} else null end`,
                 seat,
                 hallId: hall.id,
                 userId: ctx.user.id,
@@ -243,6 +287,14 @@ export const appRouter = t.router({
         );
       } catch (error) {
         const Cause = error instanceof Error ? String(error.cause) : "";
+        if (
+          /NOT NULL constraint failed: admissions.price/.test(
+            String(error) + Cause,
+          )
+        )
+          conflict(
+            "Prices changed. Check the updated total and confirm again.",
+          );
         if (
           error instanceof BookingConflict ||
           /UNIQUE constraint|FOREIGN KEY|SQLITE_CONSTRAINT/i.test(
@@ -254,7 +306,7 @@ export const appRouter = t.router({
           );
         throw error;
       }
-      return { ...details, seats, hall } satisfies Ticket;
+      return { ...details, seats, hall, seatPrices } satisfies Ticket;
     }),
   tickets: auth.query(async ({ ctx }) => {
     const rows = await query(ctx.db, "tickets", { userId: ctx.user.id }, (db) =>
@@ -277,8 +329,10 @@ export const appRouter = t.router({
           start,
           price,
           seats: [],
+          seatPrices: {},
         });
       grouped.get(bookingId)!.seats.push(seat);
+      grouped.get(bookingId)!.seatPrices[seat] = price;
     }
     return [...grouped.values()].map((g) => ({
       ...g,
@@ -326,6 +380,40 @@ export const appRouter = t.router({
           .orderBy(desc(admissions.bookedAt)),
       ),
     ),
+    setPricing: admin.input(pricingInput).mutation(async ({ ctx, input }) => {
+      const [hall] = await query(ctx.db, "rooms", { id: input.id }, (db) =>
+        db.select().from(halls).where(eq(halls.id, input.id)),
+      );
+      if (!hall)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Hall no longer available.",
+        });
+      const issue = ruleError(hall, input.rules);
+      if (issue) throw new TRPCError({ code: "BAD_REQUEST", message: issue });
+      const pricing = { rules: input.rules, version: input.version + 1 };
+      const result = await query(
+        ctx.db,
+        "pricing",
+        { ...input, actor: ctx.user.id },
+        (db) =>
+          db
+            .update(halls)
+            .set({ price: input.price, pricing })
+            .where(
+              and(
+                eq(halls.id, input.id),
+                sql`coalesce(json_extract(${halls.pricing},'$.version'),0)=${input.version}`,
+              ),
+            )
+            .returning({ id: halls.id }),
+      );
+      if (!result.length)
+        conflict(
+          "Prices have changed since you opened this editor. Reopen pricing to see the latest changes.",
+        );
+      return pricing.version;
+    }),
     add: admin.input(hallInput).mutation(async ({ ctx, input }) => {
       const problem = planError(input);
       if (problem)

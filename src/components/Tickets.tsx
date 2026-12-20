@@ -1,3 +1,4 @@
+import { cost } from "../lib/pricing";
 import { Check, Ticket as TicketIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api, message } from "@/lib/api";
@@ -25,11 +26,15 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
       <div className="stub">
         <div>
           <small>Seats</small>
-          <b>{t.seats.join(", ")}</b>
+          <b>
+            {t.seats
+              .map((id) => id + " · " + money(t.seatPrices[id]))
+              .join(", ")}
+          </b>
         </div>
         <div>
           <small>Total</small>
-          <b>{money(t.price * t.seats.length)}</b>
+          <b>{money(cost(t.seatPrices, t.seats))}</b>
         </div>
         <div>
           <small>Booking ID</small>
