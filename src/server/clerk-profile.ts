@@ -7,6 +7,10 @@ type Identity = {
   id: string;
   firstName: string | null;
   lastName: string | null;
+  primaryPhoneNumber?: {
+    phoneNumber: string;
+    verification: { status: string } | null;
+  } | null;
   primaryEmailAddress: {
     emailAddress: string;
     verification: { status: string } | null;
@@ -37,21 +41,35 @@ export async function clerkProfile(
   if (existing) return existing;
   const profile = await getIdentity();
   const primary = profile?.primaryEmailAddress;
+  const mobile = profile?.primaryPhoneNumber;
+  const verifiedEmail =
+    primary?.verification?.status === "verified"
+      ? primary.emailAddress.trim().toLowerCase()
+      : "";
+  const verifiedPhone =
+    mobile?.verification?.status === "verified" &&
+    /^\+[1-9]\d{6,14}$/.test(mobile.phoneNumber)
+      ? mobile.phoneNumber
+      : "";
   if (
     !profile ||
     profile.id !== subject ||
-    !primary?.emailAddress ||
-    primary.verification?.status !== "verified"
+    (!verifiedEmail && !verifiedPhone)
   ) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Verify your primary email with Clerk before booking.",
+      message: "Verify your email or mobile number with Clerk before booking.",
     });
   }
-  const email = primary.emailAddress.trim().toLowerCase();
+  // The legacy unique contact column also holds phone-only profile references.
+  // Clerk keeps the full number. A recycled number cannot claim another subject's tickets.
+  const email =
+    verifiedEmail ||
+    "mobile:" + verifiedPhone.slice(-4) + ":" + subject.toLowerCase();
   const name = (
     [profile.firstName, profile.lastName].filter(Boolean).join(" ").trim() ||
-    email.split("@")[0]
+    verifiedEmail.split("@")[0] ||
+    "Member"
   ).slice(0, 50);
   await db
     .insert(users)
@@ -62,7 +80,7 @@ export async function clerkProfile(
     throw new TRPCError({
       code: "CONFLICT",
       message:
-        "This email belongs to another Lumen profile. Sign out and use the original account.",
+        "This contact belongs to another Lumen profile. Sign out and use the original account.",
     });
   return user;
 }

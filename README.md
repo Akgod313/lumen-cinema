@@ -17,12 +17,12 @@ On Windows, Command Prompt works for both commands. If PowerShell blocks the npm
 
 ## Clerk development sign-in
 
-This working copy uses `LUMEN_AUTH=clerk` in the ignored `.env.local`. Start it with `npm run dev`. For the same port as the setup session, use `npm run dev -- --hostname localhost --port 3117`. Open the printed address, choose **Sign in** or **Create account**, then continue with Google or an email code. The profile menu offers **Manage account** and **Sign out**. Clerk requires internet access.
+This working copy uses `LUMEN_AUTH=clerk` in the ignored `.env.local`. Start it with `npm run dev`. For the same port as the setup session, use `npm run dev -- --hostname localhost --port 3117`. Open the printed address, choose **Sign in** or **Create account**, then continue with Google, an email code or a mobile verification code. The profile menu offers **Manage account** and **Sign out**. Clerk requires internet access.
 
-On another machine, copy the variable names from `.env.example` and supply development keys for the same Clerk instance. Keep the secret key on the server. Configure Google and verified email codes in the Clerk dashboard, with passwords disabled. Restart Next.js when changing modes, and rebuild before using `npm start`.
+On another machine, copy the variable names from `.env.example` and supply development keys for the same Clerk instance. Keep the secret key on the server. Configure Google, verified email codes and verified phone codes in the Clerk dashboard. Allow either identifier at registration and leave passwords disabled. In development, check **SMS → Settings** for India (+91) before testing delivery. Existing members should sign in with their original method and verify the number under **Manage account** before using phone sign-in. Restart Next.js when changing modes, and rebuild before using `npm start`.
 
 - Clerk mode uses a dedicated `data/clerk-development.sqlite` file. The public Worker and its Supabase bookings are independent. Run `npm run dev:classic` to use the previous local configuration, which can write to the shared Supabase database.
-- The server checks the Clerk session and uses the Clerk user ID for ownership. The first visit saves a snapshot of the name and verified primary email. Each new profile starts as a regular user. Legacy cookies and demo logins have no effect in Clerk mode.
+- The server checks the Clerk session and uses the Clerk user ID for ownership. The first visit saves a snapshot of the name and verified primary email when present. Phone-only profiles retain a reference and the final four digits locally. Clerk holds the full number. Each new profile starts as a regular user. Legacy cookies and demo logins have no effect in Clerk mode.
 - To grant local access after confirming the account owner, run `npm run db:promote:clerk -- person@example.com`. This checks the current verified primary address in Clerk. Refresh the page and choose **Dashboard**. Shared database roles do not change.
 - The app remembers a pending screening and up to ten seat labels in this tab for 15 minutes across sign-in. Availability is checked again before checkout. The selection does not reserve seats.
 
@@ -141,6 +141,10 @@ Open **Dashboard → Cinema halls → Import plan** with an admin account. Choos
 4. Enter the hall name, format and price. **Create hall** adds a new hall with daily showtimes. Existing halls and reservations keep their original seat labels. Use **Add hall** for a standard rectangle.
 
 The imported coordinates are stored in `halls.layout`, ordered by row and seat, in hundredths of the typical centre spacing. A null value uses the original rectangular layout. Apply the second Supabase migration to existing cloud projects before deploying the importer. SQLite automatically applies the new Drizzle migration on startup.
+
+## Vercel production
+
+The Next.js project uses Node 24 and the existing hosted Lumen login. Configure `LUMEN_AUTH=lumen`, `LUMEN_DEMO=false`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `LUMEN_SERVER_KEY` in Vercel’s production environment. Store both keys as secrets. Use the same Supabase project as the public Worker to share accounts, shows and bookings. Sessions are specific to each host, so members must sign in on the new domain. Vercel rejects Clerk development mode and requires the shared database. Never deploy a local build containing development keys. Use a remote production build from the linked project.
 
 ## Seat pricing
 

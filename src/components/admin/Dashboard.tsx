@@ -1,3 +1,4 @@
+import { displayContact } from "@/lib/contact";
 import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -353,7 +354,7 @@ function Breakdown({
             <Search size={16} />
             <input
               type="search"
-              placeholder="Seat, name, email or booking ID"
+              placeholder="Seat, name, contact or booking ID"
               value={filter}
               onChange={(e) => change(e.target.value)}
             />
@@ -379,7 +380,7 @@ function Breakdown({
                 <tr>
                   <th>Seat ID</th>
                   <th>User</th>
-                  <th>Email</th>
+                  <th>Contact</th>
                   <th>Showtime (IST)</th>
                   <th>Booking ID</th>
                   <th>Booked at (IST)</th>
@@ -394,7 +395,7 @@ function Breakdown({
                       <b className="seat-code">{r.seat}</b>
                     </td>
                     <td>{r.name}</td>
-                    <td>{r.email}</td>
+                    <td>{displayContact(r.email)}</td>
                     <td>
                       {date(active.start, { day: "numeric", month: "short" })} ·{" "}
                       {time(active.start)}

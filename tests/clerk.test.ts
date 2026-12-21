@@ -1,3 +1,5 @@
+import { usesClerk } from "../src/server/auth-mode";
+import { displayContact } from "../src/lib/contact";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
@@ -101,4 +103,91 @@ test("verified Clerk subjects own only their own reservations across sessions", 
   );
   assert.deepEqual(await (await caller("second")).tickets(), []);
   await assert.rejects(first.admin.overview(), { code: "FORBIDDEN" });
+});
+
+test("verified mobile alone can book and its number is never copied into the profile", async (t) => {
+  const { db, close } = openTestDatabase();
+  t.after(close);
+  await seed(db);
+  const phone =
+    (id: string, status = "verified", phoneNumber = "+15555550123") =>
+    async () => ({
+      id,
+      firstName: null,
+      lastName: null,
+      primaryEmailAddress: null,
+      primaryPhoneNumber: { phoneNumber, verification: { status } },
+    });
+  for (const source of [
+    phone("wrong"),
+    phone("u", "unverified"),
+    phone("u", "verified", ""),
+    phone("u", "verified", "invalid"),
+  ]) {
+    await assert.rejects(clerkProfile(db, "u", source), { code: "FORBIDDEN" });
+  }
+  const user = await clerkProfile(db, "u", phone("u"));
+  assert.equal(user.role, "user");
+  assert.equal(displayContact(user.email), "Mobile •••• 0123");
+  assert.ok(!JSON.stringify(user).includes("15555550123"));
+  const client = appRouter.createCaller(
+    await createContext(db, undefined, assert.fail, false, user),
+  );
+  const show = (await client.program()).shows.find(
+    (s) => s.hall.id === "studio",
+  )!;
+  await client.book({ hallId: show.hall.id, start: show.start, seats: ["A1"] });
+  const other = await clerkProfile(db, "other", phone("other"));
+  assert.notEqual(user.id, other.id);
+  assert.deepEqual(
+    await appRouter
+      .createCaller(
+        await createContext(db, undefined, assert.fail, false, other),
+      )
+      .tickets(),
+    [],
+  );
+  const same = await clerkProfile(db, "u", identity("u", "new@example.test"));
+  assert.equal(
+    (
+      await appRouter
+        .createCaller(
+          await createContext(db, undefined, assert.fail, false, same),
+        )
+        .tickets()
+    ).length,
+    1,
+  );
+  await assert.rejects(client.admin.overview(), { code: "FORBIDDEN" });
+});
+test("a linked phone login keeps the existing Clerk member and permissions", async (t) => {
+  const { db, close } = openTestDatabase();
+  t.after(close);
+  const first = await clerkProfile(
+    db,
+    "same",
+    identity("same", "member@example.test"),
+  );
+  await db.update(users).set({ role: "admin" }).where(eq(users.id, first.id));
+  const linked = await clerkProfile(db, "same", async () =>
+    assert.fail("no new profile needed"),
+  );
+  assert.equal(linked.id, first.id);
+  assert.equal(linked.role, "admin");
+  assert.equal(displayContact(linked.email), "member@example.test");
+});
+
+test("Vercel keeps Lumen auth and rejects Clerk development mode", (t) => {
+  const before = { mode: process.env.LUMEN_AUTH, vercel: process.env.VERCEL };
+  t.after(() => {
+    if (before.mode === undefined) delete process.env.LUMEN_AUTH;
+    else process.env.LUMEN_AUTH = before.mode;
+    if (before.vercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = before.vercel;
+  });
+  process.env.VERCEL = "1";
+  process.env.LUMEN_AUTH = "lumen";
+  assert.equal(usesClerk(), false);
+  process.env.LUMEN_AUTH = "clerk";
+  assert.throws(usesClerk, /local only/);
 });

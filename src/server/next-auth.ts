@@ -16,8 +16,12 @@ export async function nextAccess() {
     };
     return { db, demo: false, user, clerk: user };
   }
-  const db = cloud(process.env as CloudEnv) ?? (await getDB());
-  const demo = process.env.LUMEN_DEMO !== "false";
+  const shared = cloud(process.env as CloudEnv);
+  const hosted = process.env.VERCEL === "1";
+  if (hosted && !shared)
+    throw new Error("Vercel requires the shared Lumen database.");
+  const db = shared ?? (await getDB());
+  const demo = !hosted && process.env.LUMEN_DEMO !== "false";
   return {
     db,
     demo,

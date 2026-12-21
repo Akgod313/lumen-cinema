@@ -1,3 +1,4 @@
+import { displayContact } from "../../lib/contact";
 import type { Result } from "@/lib/api";
 type Entry = Pick<
   Result["admin"]["breakdown"][number],
@@ -11,7 +12,7 @@ export function matchesBooking(input: string) {
     return (row: Entry) => row.seat.toLowerCase() === term;
   }
   return (row: Entry) =>
-    [row.name, row.email, row.seat, row.bookingId].some((value) =>
-      value.toLowerCase().includes(term),
+    [row.name, displayContact(row.email), row.seat, row.bookingId].some(
+      (value) => value.toLowerCase().includes(term),
     );
 }

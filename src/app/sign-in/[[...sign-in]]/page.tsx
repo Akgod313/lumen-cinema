@@ -10,7 +10,10 @@ export default function SignInPage() {
     <main className="member-page">
       <Logo />
       <Suspense fallback={<Spinner />}>
-        <SignIn fallbackRedirectUrl="/" />
+        <SignIn
+          initialValues={{ phoneNumber: "+91" }}
+          fallbackRedirectUrl="/"
+        />
       </Suspense>
       <a href="/" className="link">
         Back to movies

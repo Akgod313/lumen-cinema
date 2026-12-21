@@ -1,0 +1,16 @@
+.env*
+.clerk/
+.sites-runtime/
+.sites-publish/
+data/
+dist/
+*.sqlite*
+*.db*
+*.key
+*.pem
+*.p12
+*.log
+*.tsbuildinfo
+.npmrc
+*.tgz
+*.tar.gz

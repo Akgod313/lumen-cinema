@@ -1,4 +1,5 @@
 "use client";
+import { displayContact } from "@/lib/contact";
 import {
   X,
   ChevronDown,
@@ -170,7 +171,7 @@ export function Header({
             {user && menu && (
               <div className="user-menu">
                 <b>{user.name}</b>
-                <small>{user.email}</small>
+                <small>{displayContact(user.email)}</small>
                 {onProfile && (
                   <button
                     onClick={() => {
