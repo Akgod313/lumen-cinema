@@ -140,13 +140,13 @@ export function Header({
               onClick={() => go(key)}
               aria-current={active === key ? "page" : undefined}
             >
-              {["Movies", "Cinemas", "My tickets"][i]}
+              {["What's on", "Venues", "My tickets"][i]}
             </button>
           ))}
         </nav>
         <div className="nav-actions">
           <button
-            aria-label="Search movies"
+            aria-label="Search movies and events"
             className="search"
             onClick={search}
           >

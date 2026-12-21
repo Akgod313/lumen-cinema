@@ -24,6 +24,7 @@ test("only absent cloud configuration enables local storage", () => {
 test("cloud booking sends server-priced seats and reports a whole-group conflict", async (t) => {
   const hall = {
     id: "studio",
+    companyId: "lumen",
     name: "Studio",
     rows: 5,
     cols: 8,
@@ -56,6 +57,7 @@ test("cloud booking sends server-priced seats and reports a whole-group conflict
           ]);
         case "rooms":
           return Response.json([hall]);
+        case "calendar":
         case "counts":
           return Response.json([]);
         case "book":
@@ -77,7 +79,15 @@ test("cloud booking sends server-priced seats and reports a whole-group conflict
     user.book({ hallId: hall.id, start: show.start, seats: ["D5", "D4"] }),
     { code: "CONFLICT" },
   );
-  assert.deepEqual(operations, ["session", "rooms", "counts", "rooms", "book"]);
+  assert.deepEqual(operations, [
+    "session",
+    "rooms",
+    "calendar",
+    "counts",
+    "rooms",
+    "calendar",
+    "book",
+  ]);
 });
 test("the Worker rejects redirects without sending credentials to another URL", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () =>

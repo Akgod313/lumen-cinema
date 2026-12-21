@@ -1,5 +1,5 @@
 import * as business from "./business";
-import { priceList, ruleError } from "../lib/pricing";
+import { priceList, ruleError, showClock, slots } from "../lib/pricing";
 import { planError } from "../lib/seatPlan";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq, desc, sql, asc } from "drizzle-orm";
@@ -7,7 +7,9 @@ import { z } from "zod";
 import { type Store, query, BookingConflict } from "./supabase";
 import { admissions, companies, halls, users, type PublicUser } from "./schema";
 import { getUser, issue, revoke, checkPassword, passwordHash } from "./auth";
-import { schedule } from "./schedule";
+import * as programming from "./events";
+import { asFilm, categoryPrices } from "../lib/events";
+import { events } from "./schema";
 import { formats, allSeats, bySeat, type Ticket } from "../lib/catalog";
 
 const legacyCompany = {
@@ -82,6 +84,7 @@ const credentials = z.object({
 const showKey = z.object({
   hallId: z.string().min(1).max(64),
   start: z.number().int().positive(),
+  performanceId: z.string().uuid().optional(),
 });
 const hallInput = z.object({
   name: z.string().trim().min(2).max(55),
@@ -122,7 +125,24 @@ async function activeShow(db: Store, input: z.infer<typeof showKey>) {
         ),
       ),
   );
-  const show = schedule(rooms).find((s) => s.start === input.start);
+  const entries = rooms.length
+    ? await programming.calendar(
+        db,
+        rooms[0].companyId,
+        undefined,
+        input.hallId,
+      )
+    : [];
+  const legacy =
+    rooms[0]?.companyId === "lumen" &&
+    entries.length &&
+    !input.performanceId &&
+    (await reserved(db, input)).length;
+  const show = programming
+    .upcoming(rooms, entries, legacy ? [input] : [])
+    .find(
+      (s) => s.start === input.start && s.performanceId === input.performanceId,
+    );
   if (!show)
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -243,7 +263,7 @@ export const appRouter = t.router({
         .where(eq(halls.companyId, companyId))
         .orderBy(asc(halls.name)),
     );
-    const shows = schedule(rooms);
+    const entries = await programming.calendar(ctx.db, companyId);
     const counts = await query(ctx.db, "counts", { companyId }, (db) =>
       db
         .select({
@@ -261,6 +281,7 @@ export const appRouter = t.router({
         )
         .groupBy(admissions.hallId, admissions.start),
     );
+    const shows = programming.upcoming(rooms, entries, counts);
     return {
       rooms,
       company,
@@ -287,6 +308,7 @@ export const appRouter = t.router({
   book: auth
     .input(
       showKey.extend({
+        category: z.string().trim().min(1).max(32).optional(),
         version: z.number().int().nonnegative().default(0),
         seats: z
           .array(z.string().regex(/^[A-N][1-9][0-9]?$/))
@@ -295,7 +317,16 @@ export const appRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { hall, movieId, start } = await activeShow(ctx.db, input);
+      const { hall, movieId, start, film, tiers } = await activeShow(
+        ctx.db,
+        input,
+      );
+      const tier = tiers?.find((t) => t.name === input.category);
+      if ((tiers && !tier) || (!tiers && input.category))
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Choose a valid ticket category.",
+        });
       const company =
         hall.companyId && hall.companyId !== "lumen"
           ? await business.publicCompany(ctx.db, hall.companyId)
@@ -312,7 +343,7 @@ export const appRouter = t.router({
         });
       if ((hall.pricing?.version ?? 0) !== input.version)
         conflict("Prices changed. Check the updated total and confirm again.");
-      const prices = priceList(hall, start);
+      const prices = categoryPrices(priceList(hall, start), tier);
       const seatPrices = Object.fromEntries(
         seats.map((id) => [id, prices[id]]),
       );
@@ -323,17 +354,22 @@ export const appRouter = t.router({
         .toUpperCase();
       const details = {
         bookingId,
+        category: tier?.name ?? null,
         start,
         movieId,
         bookedAt: Date.now(),
         price: seatPrices[seats[0]],
       };
+      const unchanged = input.performanceId
+        ? sql`exists(select 1 from performances p where p.id=${input.performanceId} and p.hallId=${hall.id} and p.start=${start} and p.eventId=${movieId})`
+        : sql`(not exists(select 1 from performances p where p.hallId=${hall.id}) or exists(select 1 from admissions a where a.hallId=${hall.id} and a.start=${start} and a.movieId=${movieId}))`;
       try {
         await query(
           ctx.db,
           "book",
           {
             ...details,
+            performanceId: input.performanceId,
             hallId: hall.id,
             seats,
             userId: ctx.user.id,
@@ -345,7 +381,7 @@ export const appRouter = t.router({
               seats.map((seat) => ({
                 ...details,
                 // Abort the entire multi-seat INSERT if management changed the quote since the read.
-                price: sql`case when (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id} and exists(select 1 from companies c where c.id=halls.companyId and c.published=1))=${input.version} then ${seatPrices[seat]} else null end`,
+                price: sql`case when ${unchanged} and (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id} and exists(select 1 from companies c where c.id=halls.companyId and c.published=1))=${input.version} then ${seatPrices[seat]} else null end`,
                 seat,
                 hallId: hall.id,
                 userId: ctx.user.id,
@@ -375,6 +411,7 @@ export const appRouter = t.router({
       }
       return {
         ...details,
+        film,
         seats,
         hall,
         seatPrices,
@@ -382,25 +419,39 @@ export const appRouter = t.router({
       } satisfies Ticket;
     }),
   tickets: auth.query(async ({ ctx }) => {
-    const rows = await query(ctx.db, "tickets", { userId: ctx.user.id }, (db) =>
-      db
-        .select({
-          ticket: admissions,
-          hall: halls,
-          venue: { name: companies.name, city: companies.city },
-        })
-        .from(admissions)
-        .innerJoin(halls, eq(admissions.hallId, halls.id))
-        .innerJoin(companies, eq(companies.id, halls.companyId))
-        .where(eq(admissions.userId, ctx.user.id))
-        .orderBy(desc(admissions.bookedAt)),
+    const rows = await query(
+      ctx.db,
+      "tickets",
+      { userId: ctx.user.id, includeEvents: true },
+      (db) =>
+        db
+          .select({
+            ticket: admissions,
+            listing: events.details,
+            hall: halls,
+            venue: { name: companies.name, city: companies.city },
+          })
+          .from(admissions)
+          .innerJoin(halls, eq(admissions.hallId, halls.id))
+          .innerJoin(companies, eq(companies.id, halls.companyId))
+          .leftJoin(
+            events,
+            and(
+              eq(events.id, admissions.movieId),
+              eq(events.companyId, halls.companyId),
+            ),
+          )
+          .where(eq(admissions.userId, ctx.user.id))
+          .orderBy(desc(admissions.bookedAt)),
     );
     const grouped = new Map<string, Ticket>();
-    for (const { ticket, hall, venue } of rows) {
+    for (const { ticket, hall, venue, listing } of rows) {
       const { bookingId, seat, movieId, bookedAt, start, price } = ticket;
       if (!grouped.has(bookingId))
         grouped.set(bookingId, {
           venue,
+          film: listing ? asFilm(movieId, listing) : undefined,
+          category: ticket.category,
           hall,
           bookingId,
           movieId,
@@ -419,10 +470,22 @@ export const appRouter = t.router({
     }));
   }),
   admin: t.router({
+    saveEvent: admin
+      .input(programming.draft)
+      .mutation(({ ctx, input }) => programming.save(ctx, input)),
+    discardEvent: admin
+      .input(programming.byId)
+      .mutation(({ ctx, input }) => programming.discard(ctx, input)),
+    scheduleEvent: admin
+      .input(programming.slot)
+      .mutation(({ ctx, input }) => programming.scheduleEvent(ctx, input)),
+    unschedule: admin
+      .input(programming.byId)
+      .mutation(({ ctx, input }) => programming.unschedule(ctx, input)),
     overview: auth.input(scope.optional()).query(async ({ ctx, input }) => {
       const companyId = input?.companyId ?? "lumen";
       if (!input?.companyId && ctx.user.role !== "admin") business.forbidden();
-      await business.access(ctx, companyId, "analyst");
+      const workspace = await business.access(ctx, companyId, "analyst");
       const rooms = await query(
         ctx.db,
         "managedRooms",
@@ -437,7 +500,7 @@ export const appRouter = t.router({
       const results = await query(
         ctx.db,
         "overview",
-        { actor: ctx.user.id, companyId },
+        { actor: ctx.user.id, companyId, includeEvents: true },
         (db) =>
           db
             .select({
@@ -453,7 +516,23 @@ export const appRouter = t.router({
             .where(eq(halls.companyId, companyId))
             .groupBy(admissions.hallId, admissions.start, admissions.movieId),
       );
-      return { rooms, results, upcoming: schedule(rooms) };
+      const entries = await programming.calendar(
+        ctx.db,
+        companyId,
+        ctx.user.id,
+      );
+      const library =
+        workspace.role === "analyst"
+          ? []
+          : await programming.library({ ...ctx, companyId });
+      return {
+        rooms,
+        results,
+        library,
+        scheduledIds: [...new Set(entries.map((e) => e.slot.eventId))],
+        manualHalls: [...new Set(entries.map((e) => e.slot.hallId))],
+        upcoming: programming.upcoming(rooms, entries, results),
+      };
     }),
     breakdown: admin.input(showKey).query(({ ctx, input }) =>
       query(
@@ -464,6 +543,7 @@ export const appRouter = t.router({
           db
             .select({
               seat: admissions.seat,
+              category: admissions.category,
               name: ctx.companyId === "lumen" ? users.name : sql<string>`''`,
               email: ctx.companyId === "lumen" ? users.email : sql<string>`''`,
               bookedAt: admissions.bookedAt,
@@ -495,7 +575,21 @@ export const appRouter = t.router({
           code: "NOT_FOUND",
           message: "Hall no longer available.",
         });
-      const issue = ruleError(hall, input.rules);
+      const extra = input.rules.some(
+        (r) => r.time !== "*" && !slots.some((t) => t === r.time),
+      )
+        ? await programming.calendar(
+            ctx.db,
+            ctx.companyId,
+            ctx.user.id,
+            hall.id,
+          )
+        : [];
+      const issue = ruleError(
+        hall,
+        input.rules,
+        extra.map((e) => showClock(e.slot.start).time),
+      );
       if (issue) throw new TRPCError({ code: "BAD_REQUEST", message: issue });
       const pricing = { rules: input.rules, version: input.version + 1 };
       const result = await query(
@@ -560,6 +654,7 @@ export const appRouter = t.router({
                   eq(halls.id, input.id),
                   eq(halls.companyId, ctx.companyId),
                   sql`not exists (select 1 from admissions where hallId=${input.id})`,
+                  sql`not exists (select 1 from performances where hallId=${input.id})`,
                   sql`(select count(*) from halls where companyId=${ctx.companyId})>1`,
                 ),
               )
@@ -567,7 +662,7 @@ export const appRouter = t.router({
         );
         if (!removed.length)
           conflict(
-            "Only empty halls can be deleted. At least one hall must remain.",
+            "Remove scheduled shows before deleting an empty hall. At least one hall must remain.",
           );
         return { id: input.id };
       }),

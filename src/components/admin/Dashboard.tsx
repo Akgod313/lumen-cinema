@@ -1,3 +1,5 @@
+import { Programme } from "./Programme";
+import { CalendarDays } from "lucide-react";
 import { WorkspaceHome, BookingPage, Team, type Workspace } from "./Workspace";
 import { displayContact } from "@/lib/contact";
 import { capacity } from "@/lib/seatPlan";
@@ -27,7 +29,13 @@ import {
   occupancy,
   type OverviewData as Data,
 } from "./metrics";
-const tabs = ["Overview", "Seat bookings", "Cinema halls", "Team"] as const;
+const tabs = [
+  "Overview",
+  "Seat bookings",
+  "Cinema halls",
+  "Events",
+  "Team",
+] as const;
 export default function Dashboard() {
   // Keep business reports isolated when the active account changes in another tab.
   const [client] = useState(
@@ -68,7 +76,9 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
             (t === "Team" && w.role !== "owner")
           )
             return null;
-          const Icon = [BarChart3, Ticket, Building2, UserPlus][i];
+          const Icon = [BarChart3, Ticket, Building2, CalendarDays, UserPlus][
+            i
+          ];
           return (
             <button
               key={t}
@@ -87,12 +97,18 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
       {data && !error && (
         <BookingPage workspace={w} hasHalls={!!data.rooms.length} />
       )}
-      {tab !== "Cinema halls" && (
+      {tab !== "Events" && tab !== "Cinema halls" && (
         <h1>{tab === "Overview" ? "Overview" : tab}</h1>
       )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Team" ? (
+        tab === "Events" ? (
+          <Programme
+            data={data}
+            companyId={companyId}
+            published={w.published}
+          />
+        ) : tab === "Team" ? (
           <Team workspace={w} />
         ) : tab === "Overview" && !data.rooms.length ? (
           <section className="biz-empty panel">
@@ -116,6 +132,18 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
                 Set up halls
               </button>
             )}
+          </section>
+        ) : tab === "Overview" && !data.upcoming.length && canManage ? (
+          <section className="biz-empty panel">
+            <CalendarDays size={34} />
+            <h2>Plan your programme</h2>
+            <p className="muted">
+              Add a movie or event, choose a hall and set your ticket
+              categories.
+            </p>
+            <button className="primary" onClick={() => setTab("Events")}>
+              Manage events
+            </button>
           </section>
         ) : tab === "Overview" ? (
           <Overview
@@ -155,7 +183,7 @@ function Overview({
   if (!upcoming.length)
     return (
       <p className="empty">
-        No upcoming shows. Check Cinema halls for available venues.
+        No upcoming shows. Reports will appear when shows are scheduled.
       </p>
     );
   const { overall, halls, movies, days, seats } = programmeMetrics(data);
@@ -267,16 +295,16 @@ function Overview({
       </div>
       <section className="panel table-panel">
         <div className="table-heading">
-          <h3>Movie performance</h3>
+          <h3>Event performance</h3>
           {canManage && (
-            <p className="muted">Select a movie to inspect its bookings.</p>
+            <p className="muted">Select an event to inspect its bookings.</p>
           )}
         </div>
         <div className="overflow-x-auto">
           <table className="movie-performance">
             <thead>
               <tr>
-                <th>Movie</th>
+                <th>Title</th>
                 <th>Shows</th>
                 <th>Bookings</th>
                 <th>Seats sold</th>
@@ -291,9 +319,18 @@ function Overview({
                     <button
                       disabled={!canManage}
                       className="link"
-                      onClick={() => inspect("", id)}
+                      onClick={() =>
+                        inspect(
+                          data.upcoming.find((s) => s.movieId === id)?.hall
+                            .id ?? "",
+                          id,
+                        )
+                      }
                     >
-                      {filmById(id).title}
+                      {data.upcoming.find((s) => s.movieId === id)?.film
+                        ?.title ??
+                        data.library.find((e) => e.id === id)?.details.title ??
+                        filmById(id).title}
                     </button>
                   </td>
                   <td>{stats.shows}</td>
@@ -378,7 +415,7 @@ function Breakdown({
           </Select>
         </label>
         <label>
-          Movie
+          Event
           <Select
             value={movieId}
             onChange={(e) => {
@@ -388,10 +425,11 @@ function Breakdown({
               change("");
             }}
           >
-            <option value="">All movies</option>
+            <option value="">All events</option>
             {movies.map((id) => (
               <option key={id} value={id}>
-                {filmById(id).title}
+                {data.library.find((e) => e.id === id)?.details.title ??
+                  filmById(id).title}
               </option>
             ))}
           </Select>
@@ -425,7 +463,10 @@ function Breakdown({
             {shows.map((s) => (
               <option value={s.start} key={s.start}>
                 {time(s.start)}
-                {!movieId && " · " + filmById(s.movieId).title}
+                {!movieId &&
+                  " · " +
+                    (data.library.find((e) => e.id === s.movieId)?.details
+                      .title ?? filmById(s.movieId).title)}
                 {s.start < Date.now() ? " (past)" : ""}
               </option>
             ))}
@@ -454,7 +495,10 @@ function Breakdown({
       ) : error ? null : rows ? (
         <section className="panel table-panel">
           <div className="table-heading">
-            <h3>{filmById(active.movieId).title}</h3>
+            <h3>
+              {data.library.find((e) => e.id === active.movieId)?.details
+                .title ?? filmById(active.movieId).title}
+            </h3>
             <p className="muted">
               {bookingCount} {bookingCount === 1 ? "booking" : "bookings"} ·{" "}
               {rows.length} / {capacity(room)} seats sold ·{" "}
@@ -466,6 +510,7 @@ function Breakdown({
               <thead>
                 <tr>
                   <th>Seat ID</th>
+                  <th>Category</th>
                   {companyId === "lumen" && (
                     <>
                       <th>User</th>
@@ -485,6 +530,7 @@ function Breakdown({
                     <td>
                       <b className="seat-code">{r.seat}</b>
                     </td>
+                    <td>{r.category ?? "Standard"}</td>
                     {companyId === "lumen" && (
                       <>
                         <td>{r.name}</td>

@@ -1,3 +1,5 @@
+import { artwork, categoryPrices } from "@/lib/events";
+import { Select } from "./UI";
 import { cost, priceList, priceRange, type Prices } from "../lib/pricing";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -20,7 +22,8 @@ type Props = {
   back: () => void;
   success: (t: Ticket) => void;
   initialSeats?: string[];
-  signIn: (seats: string[]) => void;
+  initialCategory?: string;
+  signIn: (seats: string[], category?: string) => void;
 };
 export default function Booking({
   show,
@@ -29,20 +32,23 @@ export default function Booking({
   success,
   signIn,
   initialSeats,
+  initialCategory,
 }: Props) {
   const [selected, setSeats] = useState<string[]>(initialSeats ?? []),
     [preview, focus] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const client = useQueryClient();
   const { hall, start } = show,
-    film = filmById(show.movieId),
-    key = { hallId: hall.id, start };
+    film = show.film ?? filmById(show.movieId),
+    key = { hallId: hall.id, start, performanceId: show.performanceId };
+  const [choice, setChoice] = useState(initialCategory);
+  const tier = show.tiers?.find((t) => t.name === choice) ?? show.tiers?.[0];
   const {
     data: quote,
     error,
     refetch,
   } = useQuery({
-    queryKey: ["availability", show.id],
+    queryKey: ["availability", show.id, show.performanceId],
     queryFn: () => api.availability.query(key),
     refetchInterval: (query) =>
       errorCode(query.state.error) === "NOT_FOUND" ? false : 2500,
@@ -50,7 +56,7 @@ export default function Booking({
     retry: false,
   });
   const taken = quote?.taken,
-    prices = quote?.prices ?? priceList(hall, start);
+    prices = categoryPrices(quote?.prices ?? priceList(hall, start), tier);
   const total = cost(prices, selected);
   const [accepted, setAccepted] = useState<Prices>({});
   const changed = selected.some(
@@ -59,12 +65,19 @@ export default function Booking({
   useEffect(() => {
     if (quote)
       setAccepted((previous) =>
-        Object.keys(previous).length ? previous : quote.prices,
+        Object.keys(previous).length
+          ? previous
+          : categoryPrices(quote.prices, tier),
       );
-  }, [quote]);
+  }, [quote, tier]);
   const book = useMutation({
     mutationFn: () =>
-      api.book.mutate({ ...key, seats: selected, version: quote!.version }),
+      api.book.mutate({
+        ...key,
+        category: tier?.name,
+        seats: selected,
+        version: quote!.version,
+      }),
     onSuccess: (ticket) => {
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel("lumen-seats");
@@ -76,7 +89,7 @@ export default function Booking({
     onError: (cause) => {
       if (errorCode(cause) === "UNAUTHORIZED") {
         void client.invalidateQueries({ queryKey: ["session"] });
-        signIn(selected);
+        signIn(selected, tier?.name);
       }
       void refetch();
     },
@@ -157,6 +170,7 @@ export default function Booking({
             hall={hall}
             prices={prices}
             movieId={film.id}
+            artwork={film.theme ? artwork(film, true) : undefined}
             taken={taken}
             selected={selected}
             preview={preview}
@@ -169,15 +183,43 @@ export default function Booking({
         <aside className="summary panel">
           <h2>Your booking</h2>
           <div className="summary-film">
-            <img src={`/art/${film.id}.webp`} alt="" />
+            <img src={artwork(film)} alt="" />
             <div>
               <h3>{film.title}</h3>
-              <p className="muted">English · {film.duration}</p>
+              <p className="muted">
+                {film.language || "English"} · {film.duration}
+              </p>
               <small>
-                {hall.format} · {film.certificate}
+                {hall.format}
+                {film.certificate && " · " + film.certificate}
               </small>
             </div>
           </div>
+          {tier && (
+            <label className="tier-choice">
+              Ticket category
+              <Select
+                disabled={book.isPending}
+                value={tier.name}
+                onChange={(e) => {
+                  const next = show.tiers?.find(
+                    (t) => t.name === e.target.value,
+                  );
+                  setChoice(next?.name);
+                  if (quote) setAccepted(categoryPrices(quote.prices, next));
+                  book.reset();
+                }}
+              >
+                {show.tiers?.map((t) => (
+                  <option key={t.name} value={t.name}>
+                    {t.name} ·{" "}
+                    {t.price === null ? "Seat pricing" : money(t.price)}
+                  </option>
+                ))}
+              </Select>
+              <small>Applies to every seat in this booking.</small>
+            </label>
+          )}
           {quote && <RateGuide prices={prices} />}
           <div className="row-label">
             <b>Selected seats</b>
@@ -239,7 +281,9 @@ export default function Booking({
             <Notice>{note || message(book.error)}</Notice>
             <button
               className="primary"
-              onClick={() => (user ? book.mutate() : signIn(selected))}
+              onClick={() =>
+                user ? book.mutate() : signIn(selected, tier?.name)
+              }
               disabled={
                 changed ||
                 !taken ||

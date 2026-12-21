@@ -1,3 +1,4 @@
+import { artwork, eventPrices } from "@/lib/events";
 import { priceList, priceRange } from "../lib/pricing";
 import { capacity, planSize } from "@/lib/seatPlan";
 import { useState } from "react";
@@ -41,16 +42,23 @@ export function Showtimes({
     <main className="wrap page narrow">
       <button className="back" onClick={back}>
         <ChevronLeft />
-        {film ? "Movies" : "Cinemas"}
+        {film ? "Programme" : "Venues"}
       </button>
       <div className="film-head">
-        {film && <img src={`/art/${film.id}.webp`} alt="" />}
+        {film && <img src={artwork(film)} alt="" />}
         <div>
           <p className="eyebrow">Choose a showtime</p>
           <h1>{film?.title || room?.name}</h1>
           <p className="muted">
             {film
-              ? `English · ${film.certificate} · ${film.duration} · ${film.genre.join(", ")}`
+              ? [
+                  film.language || "English",
+                  film.certificate,
+                  film.duration,
+                  film.genre.join(", "),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               : `${program.company.city} · ${room?.format} · ${capacity(room!)} seats`}
           </p>
         </div>
@@ -88,14 +96,16 @@ export function Showtimes({
             (s) => (film ? s.hall.id : s.movieId) === id,
           );
           const hall = shows[0].hall,
-            movie = filmById(shows[0].movieId);
+            movie = shows[0].film ?? filmById(shows[0].movieId);
           return (
             <article className="show-row panel" key={id}>
-              {room && <img src={`/art/${movie.id}.webp`} alt="" />}
+              {room && <img src={artwork(movie)} alt="" />}
               <div className="show-desc">
                 <h3>{film ? hall.name : movie.title}</h3>
                 <p className="muted mono">
-                  {film ? hall.format : movie.duration + " · English"}
+                  {film
+                    ? hall.format
+                    : movie.duration + " · " + (movie.language || "English")}
                 </p>
               </div>
               <div className="slots">
@@ -108,7 +118,9 @@ export function Showtimes({
                   >
                     <span>{time(s.start)}</span>
                     <small className="show-price">
-                      {priceRange(priceList(hall, s.start))}
+                      {priceRange(
+                        eventPrices(priceList(hall, s.start), s.tiers),
+                      )}
                     </small>
                     <small>
                       {s.sold >= capacity(s.hall)
@@ -149,7 +161,7 @@ export function Cinemas({
         <MapPin size={15} />
         {program.company.city}
       </div>
-      <h1>Our cinemas</h1>
+      <h1>Our venues</h1>
 
       <div className="hall-grid">
         {program.rooms.map((h) => (
@@ -159,7 +171,8 @@ export function Cinemas({
             <h3>{h.name}</h3>
             <p className="muted mono mt-1">
               {capacity(h)} seats ·{" "}
-              {h.pricing?.rules.length
+              {program.shows.some((s) => s.hall.id === h.id && s.tiers) ||
+              h.pricing?.rules.length
                 ? "Prices by show"
                 : money(h.price) + " per seat"}
             </p>

@@ -1,16 +1,23 @@
 # Lumen Cinema
 
-A full-stack TypeScript cinema booking app for a fictional Bengaluru programme. Try an auditorium in 3D, preview the screen from any available seat, book a group, then inspect the booking through the admin account.
+A full-stack TypeScript ticketing app for cinemas and other seated events. Try an auditorium in 3D, preview the screen from any available seat, book a group, then inspect the booking through the admin account.
 
 ## Lumen Business
 
-Sign in at `/business` and choose **Create company**. The creator owns that workspace. Add a hall under **Cinema halls**, review prices, then choose **Open bookings**. The link `/?company=<id>` lists that company's programme. Anyone with the link can browse and signed-in customers can reserve seats. **Pause bookings** closes the page to new reservations. Existing tickets remain accessible in **My tickets** across companies.
+Sign in at `/business` and choose **Create company**. The creator owns that workspace. Add a hall under **Cinema halls**, create and schedule an event under **Events**, review prices, then choose **Open bookings**. The link `/?company=<id>` lists that company's programme. Anyone with the link can browse and signed-in customers can reserve seats. **Pause bookings** closes the page to new reservations. Existing tickets remain accessible in **My tickets** across companies.
 
 - Owners control publication and team access. Managers can run halls, pricing and seat bookings. Analysts see aggregate reports. Independent businesses identify orders by booking ID and seat. Customer names and contact details stay hidden from these workspaces.
 - Under **Team**, choose a role and create an invitation code. Share it privately with the intended recipient. The label is a reminder, not an identity check. The first eligible signed-in account to enter the code under **Join a team** receives access. Codes expire after 48 hours. An owner can revoke a pending code or remove an active member.
 - The workspace switcher is available after sign-in. Existing admins own the original Lumen cinema only. Its public page stays open at `/`. The legacy `/admin` route remains available for those admins.
-- This milestone uses the same five-film demo schedule for all companies, with IST and INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
-- Apply all Supabase migrations in order, including `20261220210000_business_workspaces.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+- New companies start with a blank programme. Times use IST and prices use INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
+- Apply all Supabase migrations in order, through `20261221120000_event_programme.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+
+## Movies, events and ticket categories
+
+1. Owners and managers can open **Events → Add event**. Set the title, event type, language, duration and poster style. Only the workspace sees an unscheduled draft. Edit or delete it before scheduling. Duplicate a scheduled title to make a new edition.
+2. Choose **Schedule** and a hall, date and start time up to 366 days ahead. Use **Repeat** to copy the show to another date or hall. Shows cannot overlap in the same hall. An open booking page lists the show immediately. To reschedule an unsold future show, remove it and schedule a replacement. A booked show is locked.
+3. Give the show one to eight categories. Blank prices follow the hall's seat rates. A flat category price of ₹50–₹5,000 overrides all seat prices for that booking. Categories share the same seats. Guests choose one category per booking. Discount eligibility is checked by venue staff. The pass and booking report retain the category and amount.
+4. Lumen's original halls keep their demo rotation until the first custom show in each hall. That change keeps booked demo shows and reserves three hours for each. Removing the last custom performance restores the rotation. The older Sites client only supports demo shows. Use the Vercel site for custom events and their tickets.
 
 ## Start locally
 
@@ -79,7 +86,7 @@ To use both roles simultaneously, open a private window for the second account. 
 3. **Preview on select** starts on. Choosing a seat in either view takes you to its eye position. Look around 360° and use **Face screen** to reset the camera. **Confirm seat** returns with the seat selected. **Remove** drops just that seat. **Return to overview** returns directly to the 3D overview. To compare several seats, turn off automatic previews, select the seats, then choose **View from**. The previous and next controls switch between the selected seats without changing the booking.
 4. Sign in if needed, review the price and choose **Confirm booking**. One booking reference covers the whole group. Check **My tickets** after refreshing. The demo records reservations without collecting money or issuing tickets for a real cinema.
 5. Open the dashboard from an admin account. **Overview** shows totals for the upcoming programme. Physical seats count each hall once. Available tickets count unsold seats across all upcoming screenings. Choose a hall in the chart or a title under **Movie performance**. In **Seat bookings**, filter by hall, movie, IST date and showtime, then search by seat, customer, email or reference. Completed shows with bookings remain available in the date selector.
-6. In **Cinema halls**, add a hall. It receives a five-film daily programme and a generated 3D layout. The empty Indiranagar studio can also be used to test the deletion confirmation.
+6. In **Cinema halls**, add a hall. It receives a generated 3D layout. Schedule a show in **Events**. The empty Indiranagar studio can also be used to test the deletion confirmation.
 
 ### Camera shortcuts
 
@@ -129,7 +136,7 @@ The T3 implementation uses Next.js, TypeScript, React, tRPC, TanStack Query, Dri
 - **Live availability.** Same-browser tabs get a broadcast after confirmation. Other active seat viewers poll every 2.5 seconds and fetch again on focus. The server rechecks the hall, time, layout, price and seat uniqueness at checkout. Groups can book 1–10 distinct seats.
 - **Private data.** Public availability returns only seat labels. Ticket queries use the authenticated user. Each admin procedure checks the current role, and direct visits to `/admin` require an admin session. Session cookies are HTTP-only, expire after seven days and are revoked at sign-out.
 - **Hall changes.** Standard halls support 3–14 rows of 4–20 seats. Imported halls support 3–14 rows with up to 40 seats in a row. A guarded deletion and restrictive foreign key protect halls with any ticket history. At least one hall must remain. Deleting an empty hall also removes its generated showtimes. Names are unique ignoring ASCII case.
-- **Programme.** The schedule covers today and four more dates in Asia/Kolkata. A fixed rotation assigns five non-overlapping daily slots per hall. Started shows close automatically. The sample reservations are inserted on first use and eventually become history. To try a fresh programme without losing existing data, point `LUMEN_DB` at a new SQLite filename and restart the server.
+- **Demo programme.** The default Lumen schedule covers today and four more dates in Asia/Kolkata. A fixed rotation assigns five non-overlapping daily slots per hall. Started shows close automatically. The sample reservations are inserted on first use and eventually become history. To try a fresh programme without losing existing data, point `LUMEN_DB` at a new SQLite filename and restart the server.
 - **Analytics.** Bookings count distinct references. Occupancy divides booked seats by total capacity across upcoming shows. Revenue sums face values in rupees. These are demo sales figures. The seat register retains past bookings.
 - **3D preview.** The overview cuts away the nearest walls as you orbit. Seated previews turn around the eye position, with the side walls, ceiling, rear exits and other rows visible. Three.js rays intersect the closest chair in the current view, so rotated views preserve seat labels and availability. Standard geometry uses a 1.33 m row pitch, a 0.264 m rise per row and an eye height of 1.22 m above the tier. Screen aspect ratio depends on the format. Position, field of view and orientation ease between views, including mid-transition changes. Reduced-motion preferences skip the animation. All dimensions are illustrative. Preview distances and angles refer to the centre of the virtual screen.
 
@@ -148,7 +155,7 @@ Open **Lumen Business → Cinema halls → Import plan** as an owner or manager.
 1. Choose the edge closest to the screen. The default is **Bottom**. Check the dots against the chairs, including the ends of each row. If needed, change contrast in **Detection settings** and rescan before editing.
 2. Tap a missing seat to add it or a dot to remove it. **Undo** reverses a correction. Adjust spacing in pixels between neighbouring seat centres if rows are grouped incorrectly. The reader estimates rows from neighbouring symbols and does not read printed seat numbers.
 3. In **Preview 2D & 3D**, try **Seat map**, **Enlarge map** and the eye-level view. The screen is always shown at the top with row A nearest it. Seats are numbered left to right facing the screen. Check the inferred row labels before saving. Heights, screen size and distances are estimates. Walls, entrances and stair details are not reconstructed.
-4. Enter the hall name, format and price. **Create hall** adds a new hall with daily showtimes. Existing halls and reservations keep their original seat labels. Use **Add hall** for a standard rectangle.
+4. Enter the hall name, format and price. **Create hall** saves the layout. Schedule shows under **Events**. Existing halls and reservations keep their original seat labels. Use **Add hall** for a standard rectangle.
 
 The imported coordinates are stored in `halls.layout`, ordered by row and seat, in hundredths of the typical centre spacing. A null value uses the original rectangular layout. Apply the second Supabase migration to existing cloud projects before deploying the importer. SQLite automatically applies the new Drizzle migration on startup.
 

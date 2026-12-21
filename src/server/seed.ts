@@ -135,6 +135,7 @@ export async function seed(db: DB, now = Date.now()) {
           seat,
           hallId: show.hall.id,
           movieId: show.movieId,
+          category: null,
           start: show.start,
           price: show.hall.price,
           userId,

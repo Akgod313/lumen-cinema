@@ -15,6 +15,7 @@ import {
   priceRange,
   rateKey,
   slots,
+  showClock,
   weekdays,
   ruleError,
   type Rate,
@@ -69,7 +70,11 @@ export function PricingEditor({
   );
   const issue = duplicate
     ? "This rule already exists. Edit it below."
-    : ruleError(hall, [draft]);
+    : ruleError(
+        hall,
+        [draft],
+        shows.map((s) => showClock(s.start).time),
+      );
   const dirty =
     base !== hall.price ||
     JSON.stringify(rules) !== JSON.stringify(hall.pricing?.rules ?? []);
@@ -115,7 +120,9 @@ export function PricingEditor({
       }}
     >
       <h2>Seat pricing</h2>
-      <p className="muted">{hall.name} · Times in IST</p>
+      <p className="muted">
+        {hall.name} · Times in IST · Flat ticket categories override seat rates
+      </p>
       <fieldset className="form pricing-editor" disabled={save.isPending}>
         <div className="price-fields">
           <label>
@@ -193,9 +200,17 @@ export function PricingEditor({
                 onChange={(e) => setDraft({ ...draft, time: e.target.value })}
               >
                 <option value="*">All times</option>
-                {slots.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
+                {[
+                  ...new Set([
+                    ...slots,
+                    ...shows.map((s) => showClock(s.start).time),
+                    ...rules.map((r) => r.time).filter((t) => t !== "*"),
+                  ]),
+                ]
+                  .sort()
+                  .map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
               </Select>
             </label>
             {specific && (
@@ -285,7 +300,7 @@ export function PricingEditor({
                 {shows.map((s) => (
                   <option key={s.id} value={s.start}>
                     {date(s.start)} · {showTime(s.start)} ·{" "}
-                    {filmById(s.movieId).title}
+                    {(s.film ?? filmById(s.movieId)).title}
                   </option>
                 ))}
               </Select>

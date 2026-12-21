@@ -13,7 +13,11 @@ const totals = () => ({
 export const occupancy = ({ sold, capacity }: ReturnType<typeof totals>) =>
   capacity ? Math.round((sold * 1000) / capacity) / 10 : 0;
 
-export function programmeMetrics({ rooms, upcoming, results }: OverviewData) {
+export function programmeMetrics({
+  rooms,
+  upcoming,
+  results,
+}: Pick<OverviewData, "rooms" | "upcoming" | "results">) {
   const sales = new Map(
     results.map((row) => [showId(row.hallId, row.start), row]),
   );

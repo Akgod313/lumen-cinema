@@ -82,7 +82,7 @@ export function HallManager({
           <h2>Set up your first hall</h2>
           <p className="muted">
             Import a top-down plan for a custom layout, or add a hall with
-            regular rows. Each hall uses the current five-film demo schedule.
+            regular rows. Choose Events to schedule shows.
           </p>
         </div>
       )}
@@ -114,9 +114,11 @@ export function HallManager({
                 <p className="hint">
                   {count
                     ? count + " tickets on record · Deletion locked"
-                    : data.rooms.length === 1
-                      ? "One hall must remain"
-                      : "No tickets on record"}
+                    : data.manualHalls.includes(h.id)
+                      ? "Shows on record · Deletion locked"
+                      : data.rooms.length === 1
+                        ? "One hall must remain"
+                        : "No tickets on record"}
                 </p>
               </div>
               <div className="hall-actions">
@@ -125,7 +127,11 @@ export function HallManager({
                 </button>
                 <button
                   className="danger"
-                  disabled={count > 0 || data.rooms.length === 1}
+                  disabled={
+                    count > 0 ||
+                    data.rooms.length === 1 ||
+                    data.manualHalls.includes(h.id)
+                  }
                   onClick={() => open(h)}
                 >
                   <Trash2 size={17} />
@@ -208,7 +214,7 @@ export function HallManager({
                 </div>
                 <p className="muted text-sm">
                   {rows * cols} seats. Aisles and screen dimensions adjust
-                  automatically. All five films are scheduled once daily.
+                  automatically. Schedule your programme under Events.
                 </p>
               </>
             ) : (

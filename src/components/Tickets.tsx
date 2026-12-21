@@ -1,3 +1,4 @@
+import { artwork } from "@/lib/events";
 import { cost } from "../lib/pricing";
 import { Check, Ticket as TicketIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -5,11 +6,11 @@ import { api, message } from "@/lib/api";
 import { filmById, type Ticket, date, time, money } from "@/lib/catalog";
 import { Notice, Spinner } from "./UI";
 function Pass({ ticket: t }: { ticket: Ticket }) {
-  const film = filmById(t.movieId);
+  const film = t.film ?? filmById(t.movieId);
   return (
     <article className="pass panel">
       <div className="pass-main">
-        <img src={`/art/${film.id}.webp`} alt="" />
+        <img src={artwork(film)} alt="" />
         <div>
           <span className={t.start > Date.now() ? "status" : "status past"}>
             {t.start > Date.now() ? "Confirmed" : "Past show"}
@@ -25,6 +26,7 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           </p>
           <p className="muted">
             {t.hall.name} · {t.hall.format}
+            {t.category && " · " + t.category}
           </p>
         </div>
       </div>

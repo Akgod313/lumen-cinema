@@ -456,6 +456,22 @@ test("date beats weekday, exact time breaks ties, and seat overrides row in IST"
   }
 });
 
+const sampleEvent = {
+  title: "The Winter Stage",
+  kind: "Concert" as const,
+  language: "Instrumental",
+  minutes: 90,
+  artist: "Local ensemble",
+  genre: "Jazz",
+  description: "An evening concert",
+  theme: "Amber" as const,
+};
+const sampleTiers = [
+  { name: "Regular", price: null },
+  { name: "Student", price: 175 },
+];
+const futureStart = () =>
+  Math.ceil((Date.now() + 7 * 86400000) / 60000) * 60000;
 const workspaceRoom = {
   name: "Studio",
   format: "2D" as const,
@@ -508,12 +524,30 @@ test("business pages isolate halls, sales, prices and publication from the legac
     code: "CONFLICT",
   });
   await user.business.publish({ ...scope, published: true });
+  assert.equal((await guest.program(scope)).shows.length, 0);
+  const { id: eventId } = await user.admin.saveEvent({
+    ...scope,
+    details: sampleEvent,
+  });
+  const { id: performanceId } = await user.admin.scheduleEvent({
+    ...scope,
+    hallId: hall.id,
+    eventId,
+    revision: 1,
+    start: futureStart(),
+    tiers: sampleTiers,
+  });
   const programme = await guest.program(scope);
   assert.deepEqual(
     programme.rooms.map((r) => r.id),
     [hall.id],
   );
-  const slot = { hallId: hall.id, start: programme.shows[0].start };
+  const slot = {
+    hallId: hall.id,
+    start: programme.shows[0].start,
+    performanceId,
+    category: "Regular",
+  };
   const ticket = await admin.book({ ...slot, seats: ["A1"] });
   const bookings = await user.admin.breakdown({ ...scope, ...slot });
   assert.equal(bookings.length, 1);
@@ -599,4 +633,156 @@ test("invitations grant scoped roles once, and revocation takes effect on the sa
     await assert.rejects(member.admin.overview(scope), { code: "FORBIDDEN" });
     assert.deepEqual(await member.business.list(), []);
   }
+});
+
+test("custom programme enforces draft ownership, overlap, categories and immutable sold shows", async (t) => {
+  const { close, user, guest, admin } = await setup();
+  t.after(close);
+  const { id: companyId } = await user.business.create({
+      name: "Stage",
+      city: "Kochi",
+    }),
+    scope = { companyId };
+  const { id: hallId } = await user.admin.add({ ...scope, ...workspaceRoom });
+  const { id: eventId } = await user.admin.saveEvent({
+    ...scope,
+    details: sampleEvent,
+  });
+  await assert.rejects(
+    admin.admin.saveEvent({ ...scope, details: sampleEvent }),
+    { code: "FORBIDDEN" },
+  );
+  await assert.rejects(admin.admin.discardEvent({ id: eventId }), {
+    code: "CONFLICT",
+  });
+  const start = futureStart(),
+    event = {
+      ...scope,
+      hallId,
+      eventId,
+      start,
+      revision: 1,
+      tiers: sampleTiers,
+    };
+  await assert.rejects(
+    user.admin.scheduleEvent({ ...event, hallId: "studio" }),
+    { code: "CONFLICT" },
+  );
+  await assert.rejects(
+    user.admin.scheduleEvent({ ...event, start: start - 9 * 86400000 }),
+    { code: "BAD_REQUEST" },
+  );
+  await assert.rejects(
+    user.admin.scheduleEvent({
+      ...event,
+      tiers: [...sampleTiers, { name: "student", price: 500 }],
+    }),
+    { code: "BAD_REQUEST" },
+  );
+  await user.business.publish({ ...scope, published: true });
+  assert.equal((await guest.program(scope)).shows.length, 0);
+  const { id } = await user.admin.scheduleEvent(event);
+  await assert.rejects(
+    user.admin.scheduleEvent({ ...event, start: start + 89 * 60000 }),
+    { code: "CONFLICT" },
+  );
+  const extra = await user.admin.scheduleEvent({
+    ...event,
+    start: start + 90 * 60000,
+  });
+  await user.admin.unschedule({ ...scope, id: extra.id });
+  await user.admin.unschedule({ ...scope, id });
+  await user.admin.saveEvent({
+    ...scope,
+    id: eventId,
+    revision: 1,
+    details: { ...sampleEvent, title: "Stage night" },
+  });
+  await assert.rejects(user.admin.scheduleEvent(event), { code: "CONFLICT" });
+  const { id: performanceId } = await user.admin.scheduleEvent({
+    ...event,
+    revision: 2,
+  });
+  await assert.rejects(
+    guest.availability({ hallId, start, performanceId: id }),
+    { code: "NOT_FOUND" },
+  );
+  const slot = { hallId, start, performanceId };
+  assert.equal(
+    (await guest.program(scope)).shows[0].film?.title,
+    "Stage night",
+  );
+  await assert.rejects(
+    admin.book({ ...slot, seats: ["A1"], category: "Staff" }),
+    { code: "BAD_REQUEST" },
+  );
+  const paid = await admin.book({
+    ...slot,
+    seats: ["A1", "B3"],
+    category: "Student",
+  });
+  assert.deepEqual(paid.seatPrices, { A1: 175, B3: 175 });
+  assert.equal(paid.film?.title, "Stage night");
+  const other = await user.book({
+    ...slot,
+    seats: ["B4"],
+    category: "Regular",
+  });
+  assert.equal(other.price, workspaceRoom.price);
+  await assert.rejects(user.admin.unschedule({ ...scope, id: performanceId }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(user.admin.discardEvent({ ...scope, id: eventId }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(
+    user.admin.saveEvent({
+      ...scope,
+      id: eventId,
+      revision: 2,
+      details: sampleEvent,
+    }),
+    { code: "CONFLICT" },
+  );
+  assert.equal((await user.admin.overview(scope)).results[0].revenue, 650);
+  assert.equal(
+    (await user.admin.breakdown({ ...scope, ...slot })).filter(
+      (r) => r.category === "Student",
+    ).length,
+    2,
+  );
+  await user.business.publish({ ...scope, published: false });
+  const [ticket] = await admin.tickets();
+  assert.equal(ticket.category, "Student");
+  assert.equal(ticket.film?.title, "Stage night");
+});
+test("a custom schedule preserves sold legacy screenings and blocks stale demo checkout", async (t) => {
+  const { close, user, guest, admin, key } = await setup();
+  t.after(close);
+  const { id: eventId } = await admin.admin.saveEvent({ details: sampleEvent });
+  const next = (await guest.program()).shows.filter(
+    (s) => s.hall.id === key.hallId,
+  )[1];
+  await user.book({ ...key, seats: ["A1"] });
+  const event = {
+    hallId: key.hallId,
+    eventId,
+    revision: 1,
+    tiers: sampleTiers,
+  };
+  await assert.rejects(
+    admin.admin.scheduleEvent({ ...event, start: key.start }),
+    { code: "CONFLICT" },
+  );
+  await admin.admin.scheduleEvent({ ...event, start: futureStart() });
+  const shows = (await guest.program()).shows.filter(
+    (s) => s.hall.id === key.hallId,
+  );
+  assert.equal(shows.length, 2);
+  assert.equal(shows[0].start, key.start);
+  await user.book({ ...key, seats: ["A2"] });
+  await assert.rejects(
+    user.book({ ...key, start: next.start, seats: ["A3"] }),
+    { code: "NOT_FOUND" },
+  );
 });

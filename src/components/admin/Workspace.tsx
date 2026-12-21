@@ -286,7 +286,7 @@ export function BookingPage({
             <p>
               {w.published
                 ? "Customers will no longer be able to make new bookings. Existing tickets will stay valid."
-                : "Anyone with your booking link can see the halls, prices and demo showtimes for " +
+                : "Anyone with your booking link can see the halls, prices and scheduled shows for " +
                   w.name +
                   " and reserve seats. No payments are collected."}
             </p>
@@ -382,7 +382,7 @@ export function Team({ workspace: w }: { workspace: Workspace }) {
             </label>
             <p className="hint">
               {role === "manager"
-                ? "Managers can view seat bookings, manage halls and change prices."
+                ? "Managers can schedule events, view seat bookings, manage halls and change prices."
                 : "Analysts can view summary reports only. They cannot see customer details or change halls."}
             </p>
             <Notice>{message(invite.error)}</Notice>

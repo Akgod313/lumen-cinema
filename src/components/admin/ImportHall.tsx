@@ -438,9 +438,9 @@ export function ImportHall({
                 </label>
               </div>
               <p className="hint">
-                Creating this hall opens daily showtimes for all five films.
-                Seat numbers start at the left as you face the screen. Heights
-                and screen size are estimated.
+                Schedule your own shows under Events. Seat numbers start at the
+                left as you face the screen. Heights and screen size are
+                estimated.
               </p>
               <Notice>{message(create.error)}</Notice>
               <div className="flex gap-3">

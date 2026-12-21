@@ -26,6 +26,7 @@ type Props = {
   hall: Hall;
   prices?: Prices;
   movieId: string;
+  artwork?: string;
   taken: string[];
   selected: string[];
   preview: string | null;
@@ -75,7 +76,11 @@ export function Theatre(props: Props) {
     const node = canvas.current!;
     const art =
       movieId + (featured.some((f) => f.id === movieId) ? "-wide" : "");
-    const stage = new TheatreScene(node, room, `/art/${art}.webp`);
+    const stage = new TheatreScene(
+      node,
+      room,
+      props.artwork ?? `/art/${art}.webp`,
+    );
     scene.current = stage;
     const observer = new ResizeObserver(() => stage.resize());
     observer.observe(node);
@@ -91,7 +96,7 @@ export function Theatre(props: Props) {
       stage.dispose();
       scene.current = null;
     };
-  }, [room, movieId]);
+  }, [room, movieId, props.artwork]);
   useEffect(() => {
     const s = scene.current!;
     s.booked = new Set(taken);

@@ -807,3 +807,182 @@
 .pass-main p {
   overflow-wrap: anywhere;
 }
+
+/* Venue calendar and ticket categories */
+.event-desk,
+.programme-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.event-desk .section-head {
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.programme-panel {
+  padding: clamp(16px, 2.1vw, 30px);
+}
+.programme-panel h2 {
+  font-size: 1.3rem;
+}
+.programme-panel .select {
+  max-width: 100%;
+}
+.event-row {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.event-row > img {
+  width: 60px;
+  aspect-ratio: 2/3;
+  border-radius: 3px;
+}
+.event-name {
+  flex: 1 1 175px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.event-row .biz-actions {
+  gap: 16px;
+}
+.event-row .eyebrow {
+  justify-content: flex-start;
+  font-size: 0.72rem;
+}
+.programme-form,
+.event-pair,
+.tier-fields,
+.event-palettes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.programme-form :is(label, input, fieldset, .select, select),
+.tier-choice .select {
+  min-width: 0;
+  max-width: 100%;
+}
+.programme-form textarea {
+  resize: vertical;
+  border: 1px solid var(--border-subtle);
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.programme-form textarea:focus {
+  outline: 1px solid var(--color-accent-mint);
+}
+.event-pair,
+.tier-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.tier-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+.event-palettes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.event-palettes button {
+  padding: 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+}
+.event-palettes img {
+  width: 100%;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 2px;
+  margin-bottom: 4px;
+}
+.event-palettes button[aria-pressed="true"] {
+  color: var(--color-accent-mint);
+  border-color: currentColor;
+}
+.tier-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 14px 0;
+  font-weight: 600;
+}
+.tier-choice small {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.tier-choice select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.hero .hero-info h1.custom-title {
+  font-size: clamp(1.85rem, 3.5vw, 3.6rem);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+:is(
+  .hero-info,
+  .details,
+  .film-head,
+  .summary-film,
+  .pass-main,
+  .poster-copy,
+  .event-desk,
+  .programme-panel,
+  .dialog-body
+) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 980px) {
+  .dashboard .tabs {
+    gap: 4px;
+  }
+  .dashboard .tabs button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 600px) {
+  .event-row .biz-actions {
+    width: 100%;
+    gap: 12px;
+  }
+  .event-row .secondary {
+    margin-left: auto;
+  }
+  .event-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .event-palettes {
+    gap: 4px;
+  }
+  .event-palettes button {
+    font-size: 0.75rem;
+  }
+  .dashboard .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .dashboard .tabs button {
+    justify-content: center;
+    text-align: center;
+    padding: 9px 4px;
+  }
+}
+
+.hero .art.custom-art {
+  filter: none;
+  object-position: center;
+}
+.schedule-head .days {
+  max-width: 100%;
+}

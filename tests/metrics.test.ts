@@ -45,6 +45,9 @@ test("analytics count physical seats once and include empty shows but exclude hi
     start: time,
   });
   const data: OverviewData = {
+    library: [],
+    scheduledIds: [],
+    manualHalls: [],
     rooms: [small, large],
     upcoming: [
       show(small, "dune", start),

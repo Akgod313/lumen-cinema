@@ -1,3 +1,4 @@
+import { artwork, programmeFilms } from "@/lib/events";
 import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
 import {
@@ -10,19 +11,30 @@ import {
   LayoutGrid,
   List,
 } from "lucide-react";
-import { featured, films, formats, date, time, type Film } from "@/lib/catalog";
+import {
+  featured as originals,
+  films as defaults,
+  formats,
+  date,
+  time,
+  type Film,
+} from "@/lib/catalog";
 import { Modal, Select } from "./UI";
 import type { Program } from "@/lib/api";
 
 export function Meta({ film }: { film: Film }) {
   return (
     <div className="meta">
-      <strong>
-        <Star size={17} fill="currentColor" />
-        {film.rating}
-        <span>/10</span>
-      </strong>
-      <i />
+      {film.rating && (
+        <>
+          <strong>
+            <Star size={17} fill="currentColor" />
+            {film.rating}
+            <span>/10</span>
+          </strong>
+          <i />
+        </>
+      )}
       <span className="mono">{film.duration}</span>
       <i />
       {film.genre.join(", ")}
@@ -51,7 +63,22 @@ export function Movies({
     [list, setList] = useState(false),
     [genre, setGenre] = useState(""),
     [format, setFormat] = useState("");
-  const film = featured[slide];
+  const films: Film[] = program
+    ? programmeFilms(program.shows, defaults)
+    : defaults;
+  const featured = [
+    ...films.filter((f) => f.theme),
+    ...originals.filter((f) => films.includes(f)),
+  ].slice(0, 6);
+  if (!featured.length) featured.push(...films.slice(0, 1));
+  const film = featured[slide] ?? featured[0];
+  if (!film)
+    return (
+      <main className="wrap page">
+        <h1>Upcoming events</h1>
+        <p className="muted">There are no upcoming shows at this venue yet.</p>
+      </main>
+    );
   const visible = films.filter(
     (f) =>
       (!genre || f.genre.includes(genre)) &&
@@ -62,72 +89,81 @@ export function Movies({
   );
   return (
     <main className="wrap programme">
-      <section className="hero" aria-label="Featured movies">
+      <section className="hero" aria-label="Featured events">
         <img
-          className="art"
+          className={film.theme ? "art custom-art" : "art"}
           key={film.id}
-          src={`/art/${film.id}-wide.webp`}
+          src={artwork(film, true)}
           alt=""
           fetchPriority="high"
         />
         <div className="hero-inner">
           <div className="hero-info" aria-live="polite" key={film.id}>
             <div className="eyebrow">
-              Featured film <span className="cert">{film.certificate}</span>
+              {film.kind ?? "Featured film"}{" "}
+              {film.certificate && (
+                <span className="cert">{film.certificate}</span>
+              )}
             </div>
-            <h1 className={film.id}>{film.title}</h1>
+            <h1 className={film.theme ? "custom-title" : film.id}>
+              {film.title}
+            </h1>
             <Meta film={film} />
-            <p>{film.description}</p>
+            <p className="line-clamp-3">{film.description || film.cast}</p>
             <div className="flex items-center gap-3">
               <BookButton onClick={() => book(film)} />
               <button className="secondary" onClick={() => inspect(film)}>
                 <Info size={19} />
-                Film details
+                Details
               </button>
             </div>
           </div>
-          <div
-            className="hero-foot"
-            role="group"
-            aria-label="Choose a featured film"
-          >
-            <button
-              className="circle"
-              aria-label="Previous movie"
-              onClick={() =>
-                setSlide((slide + featured.length - 1) % featured.length)
-              }
+          {featured.length > 1 && (
+            <div
+              className="hero-foot"
+              role="group"
+              aria-label="Choose a featured event"
             >
-              <ChevronLeft size={21} />
-            </button>
-            <div className="pages">
-              {featured.map((f, i) => (
-                <button
-                  key={f.id}
-                  aria-label={"Show " + f.title}
-                  aria-pressed={slide === i}
-                  onClick={() => setSlide(i)}
-                />
-              ))}
+              <button
+                className="circle"
+                aria-label="Previous title"
+                onClick={() =>
+                  setSlide((slide + featured.length - 1) % featured.length)
+                }
+              >
+                <ChevronLeft size={21} />
+              </button>
+              <div className="pages">
+                {featured.map((f, i) => (
+                  <button
+                    key={f.id}
+                    aria-label={"Show " + f.title}
+                    aria-pressed={slide === i}
+                    onClick={() => setSlide(i)}
+                  />
+                ))}
+              </div>
+              <button
+                className="circle"
+                aria-label="Next title"
+                onClick={() => setSlide((slide + 1) % featured.length)}
+              >
+                <ChevronRight size={21} />
+              </button>
+              <span className="counter mono">
+                {String(slide + 1).padStart(2, "0")}{" "}
+                <span>/ {String(featured.length).padStart(2, "0")}</span>
+              </span>
             </div>
-            <button
-              className="circle"
-              aria-label="Next movie"
-              onClick={() => setSlide((slide + 1) % featured.length)}
-            >
-              <ChevronRight size={21} />
-            </button>
-            <span className="counter mono">
-              {String(slide + 1).padStart(2, "0")}{" "}
-              <span>/ {String(featured.length).padStart(2, "0")}</span>
-            </span>
-          </div>
+          )}
         </div>
       </section>
       <section className="collection">
         <div className="section-head">
           <h2>
-            Now showing{" "}
+            {films.some((f) => f.kind && f.kind !== "Movie")
+              ? "Upcoming"
+              : "Now showing"}{" "}
             <span className="mono" aria-live="polite">
               {visible.length}
             </span>
@@ -156,7 +192,7 @@ export function Movies({
               ))}
             </Select>
           </div>
-          <div className="view-mode" role="group" aria-label="Movie layout">
+          <div className="view-mode" role="group" aria-label="Programme layout">
             <button
               aria-pressed={!list}
               onClick={() => setList(false)}
@@ -191,7 +227,7 @@ export function Movies({
                 aria-label={"Book tickets for " + f.title}
               >
                 <div className="cover">
-                  <img src={`/art/${f.id}.webp`} alt={f.title} />
+                  <img src={artwork(f)} alt={f.title} />
 
                   <span className="quick">
                     <Ticket size={18} />
@@ -201,10 +237,12 @@ export function Movies({
                 <div className="poster-copy">
                   <h3>{f.title}</h3>
                   <div className="poster-meta">
-                    <span className="score">
-                      <Star size={14} fill="currentColor" />
-                      {f.rating}
-                    </span>
+                    {f.rating && (
+                      <span className="score">
+                        <Star size={14} fill="currentColor" />
+                        {f.rating}
+                      </span>
+                    )}
                     <span>{f.genre[0]}</span>
                     <span className="mono">{f.duration}</span>
                   </div>
@@ -259,19 +297,31 @@ export function Details({
   return (
     <Modal title={film.title} close={close} wide>
       <div className="details">
-        <img src={`/art/${film.id}.webp`} alt="" />
+        <img src={artwork(film)} alt="" />
         <div>
           <h2>{film.title}</h2>
           <div className="muted mt-1">
-            {film.year} · English · {film.duration} · {film.certificate}
+            {[
+              film.year,
+              film.language || "English",
+              film.duration,
+              film.certificate,
+              film.kind,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
           <p className="my-5">{film.description}</p>
-          <p className="muted text-sm mb-1">
-            <b>Directed by</b> {film.director}
-          </p>
-          <p className="muted text-sm mb-6">
-            <b>Starring</b> {film.cast}
-          </p>
+          {film.director && (
+            <p className="muted text-sm mb-1">
+              <b>Directed by</b> {film.director}
+            </p>
+          )}
+          {film.cast && (
+            <p className="muted text-sm mb-6">
+              <b>{film.kind ? "Featuring" : "Starring"}</b> {film.cast}
+            </p>
+          )}
           <BookButton onClick={() => book(film)} />
         </div>
       </div>
@@ -279,19 +329,27 @@ export function Details({
   );
 }
 
-export function SearchBox({ close, pick }: { close: () => void; pick: Pick }) {
+export function SearchBox({
+  close,
+  pick,
+  program,
+}: {
+  program?: Program;
+  close: () => void;
+  pick: Pick;
+}) {
   const [text, change] = useState("");
-  const results = films.filter((f) =>
-    f.title.toLowerCase().includes(text.toLowerCase().trim()),
-  );
+  const results = (
+    program ? programmeFilms(program.shows, defaults) : defaults
+  ).filter((f) => f.title.toLowerCase().includes(text.toLowerCase().trim()));
   return (
-    <Modal title="Search movies" close={close}>
-      <h2>Search movies</h2>
+    <Modal title="Search movies and events" close={close}>
+      <h2>Search movies and events</h2>
       <label className="search-field">
         <Search size={18} />
         <input
-          placeholder="Movie title"
-          aria-label="Movie title"
+          placeholder="Movie or event title"
+          aria-label="Movie or event title"
           value={text}
           onChange={(e) => change(e.target.value)}
           autoFocus
@@ -299,7 +357,7 @@ export function SearchBox({ close, pick }: { close: () => void; pick: Pick }) {
       </label>
       {results.map((f) => (
         <button className="result" key={f.id} onClick={() => pick(f)}>
-          <img src={`/art/${f.id}.webp`} alt="" />
+          <img src={artwork(f)} alt="" />
           <div>
             {f.title}
             <small>
@@ -308,7 +366,7 @@ export function SearchBox({ close, pick }: { close: () => void; pick: Pick }) {
           </div>
         </button>
       ))}
-      {!results.length && <p className="muted">No movies match this search.</p>}
+      {!results.length && <p className="muted">No titles match this search.</p>}
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import type { Tier } from "./events";
 import type { Hall } from "@/server/schema";
 export const films = [
   {
@@ -66,12 +67,38 @@ export const films = [
       "Physicist J. Robert Oppenheimer leads a secret wartime project that changes the course of history and shadows the rest of his life.",
   },
 ];
-export type Film = (typeof films)[number];
-export const filmById = (id: string) => films.find((f) => f.id === id)!;
-export const featured = ["interstellar", "dune", "batman"].map(filmById);
+export type Film = (typeof films)[number] & {
+  kind?: string;
+  language?: string;
+  theme?: string;
+};
+export const filmById = (id: string, catalogue: Film[] = films): Film =>
+  catalogue.find((f) => f.id === id) ??
+  films.find((f) => f.id === id) ?? {
+    ...films[0],
+    id,
+    title: "Event",
+    theme: "Jade",
+    kind: "Event",
+    description: "",
+    rating: "",
+  };
+export const featured = ["interstellar", "dune", "batman"].map((id) =>
+  filmById(id),
+);
 export const formats = ["IMAX", "Dolby Atmos", "2D"] as const;
-export type Show = { hall: Hall; movieId: string; start: number; id: string };
+export type Show = {
+  performanceId?: string;
+  film?: Film;
+  tiers?: Tier[];
+  hall: Hall;
+  movieId: string;
+  start: number;
+  id: string;
+};
 export type Ticket = {
+  film?: Film;
+  category?: string | null;
   venue?: { name: string; city: string };
   bookingId: string;
   bookedAt: number;

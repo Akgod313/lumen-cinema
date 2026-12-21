@@ -1,3 +1,4 @@
+import type { Listing, Tier } from "../lib/events";
 import type { Pricing } from "../lib/pricing";
 import type { Plan } from "../lib/seatPlan";
 import {
@@ -72,6 +73,38 @@ export const halls = sqliteTable(
   (t) => [uniqueIndex("hall_name").on(t.companyId, sql`lower(${t.name})`)],
 );
 
+export const events = sqliteTable(
+  "events",
+  {
+    id: text().primaryKey(),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    details: text({ mode: "json" }).$type<Listing>().notNull(),
+    revision: integer().notNull().default(1),
+  },
+  (t) => [index("event_company").on(t.companyId)],
+);
+export const performances = sqliteTable(
+  "performances",
+  {
+    id: text().primaryKey(),
+    hallId: text()
+      .notNull()
+      .references(() => halls.id, { onDelete: "cascade" }),
+    eventId: text()
+      .notNull()
+      .references(() => events.id),
+    start: integer().notNull(),
+    ends: integer().notNull(),
+    tiers: text({ mode: "json" }).$type<Tier[]>().notNull(),
+  },
+  (t) => [
+    uniqueIndex("performance_slot").on(t.hallId, t.start),
+    index("performance_event").on(t.eventId),
+  ],
+);
+
 // One row per admission. A single multi-row INSERT is the atomic reservation.
 // The booking ID groups admissions into a receipt, even for nonadjacent seats.
 export const admissions = sqliteTable(
@@ -85,6 +118,7 @@ export const admissions = sqliteTable(
     bookingId: text().notNull(),
     bookedAt: integer().notNull(),
     movieId: text().notNull(),
+    category: text(),
     price: integer().notNull(),
     userId: text()
       .notNull()

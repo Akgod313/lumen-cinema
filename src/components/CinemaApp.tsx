@@ -32,6 +32,7 @@ type Page =
       selection: Screening;
       criteria: FindShow;
       restoredSeats?: string[];
+      restoredCategory?: string;
     }
   | { kind: "confirmed"; ticket: Ticket; owner: string };
 type ClerkControls = {
@@ -113,6 +114,7 @@ function Shell({ admin, clerk }: Props) {
   function login(
     intent: "login" | "tickets" | "register",
     seats: string[] = [],
+    category?: string,
   ) {
     if (!clerk) return setOverlay(intent);
     try {
@@ -124,7 +126,12 @@ function Shell({ admin, clerk }: Props) {
           companyId,
           intent,
           ...(page.kind === "book" && intent === "login"
-            ? { show: page.selection.id, seats }
+            ? {
+                show: page.selection.id,
+                performanceId: page.selection.performanceId,
+                seats,
+                category,
+              }
             : {}),
         }),
       );
@@ -157,7 +164,10 @@ function Shell({ admin, clerk }: Props) {
         return;
       }
       if (pending.intent === "tickets" && user) setPage({ kind: "tickets" });
-      const show = program.shows.find((s) => s.id === pending.show);
+      const show = program.shows.find(
+        (s) =>
+          s.id === pending.show && s.performanceId === pending.performanceId,
+      );
       if (show && Array.isArray(pending.seats)) {
         const restoredSeats = allSeats(show.hall)
           .filter((seat) => pending.seats.includes(seat))
@@ -165,8 +175,9 @@ function Shell({ admin, clerk }: Props) {
         setPage({
           kind: "book",
           selection: show,
-          criteria: { film: filmById(show.movieId) },
+          criteria: { film: show.film ?? filmById(show.movieId) },
           restoredSeats,
+          restoredCategory: pending.category,
         });
       }
     } catch {
@@ -233,7 +244,7 @@ function Shell({ admin, clerk }: Props) {
         !loadError && (
           <div className="venue-banner">
             <span>{program.company.name}</span>
-            <span>{program.company.city} · Independent cinema</span>
+            <span>{program.company.city} · Independent venue</span>
           </div>
         )}
       <Notice>{message(error || loadError || logout.error)}</Notice>
@@ -305,7 +316,8 @@ function Shell({ admin, clerk }: Props) {
             show={page.selection}
             user={user}
             initialSeats={page.restoredSeats}
-            signIn={(seats) => login("login", seats)}
+            initialCategory={page.restoredCategory}
+            signIn={(seats, category) => login("login", seats, category)}
             back={() =>
               navigate({
                 kind: "shows",
@@ -346,7 +358,7 @@ function Shell({ admin, clerk }: Props) {
           <span>{program?.company.city} · All showtimes in IST</span>
           <div>
             <a href="/business">Lumen Business</a>
-            <button onClick={() => go("cinemas")}>Cinemas</button>
+            <button onClick={() => go("cinemas")}>Venues</button>
             <button onClick={() => go("tickets")}>My tickets</button>
             {!user && (
               <button onClick={() => login("register")}>Create account</button>
@@ -355,7 +367,11 @@ function Shell({ admin, clerk }: Props) {
         </footer>
       )}
       {overlay === "search" && (
-        <SearchBox close={close} pick={(f) => setOverlay(f)} />
+        <SearchBox
+          program={program}
+          close={close}
+          pick={(f) => setOverlay(f)}
+        />
       )}
       {!clerk &&
         (overlay === "login" ||

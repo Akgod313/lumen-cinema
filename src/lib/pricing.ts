@@ -53,7 +53,11 @@ export function priceRange(prices: Prices) {
 export function cost(prices: Prices, ids: string[]) {
   return ids.reduce((sum, id) => sum + prices[id], 0);
 }
-export function ruleError(hall: Hall, rules: Rate[]) {
+export function ruleError(
+  hall: Hall,
+  rules: Rate[],
+  customTimes: string[] = [],
+) {
   const available = new Set(allSeats(hall)),
     seen = new Set<string>();
   for (const rule of rules) {
@@ -72,7 +76,12 @@ export function ruleError(hall: Hall, rules: Rate[]) {
       )
         return "Choose a valid date.";
     }
-    if (time !== "*" && !slots.some((t) => t === time))
+    if (
+      time !== "*" &&
+      !slots.some((t) => t === time) &&
+      !customTimes.includes(time) &&
+      !hall.pricing?.rules.some((r) => r.time === time)
+    )
       return "Choose a scheduled time.";
     if (day === "*" && time === "*" && target === "*")
       return "Change the hall default for a price that applies to every seat and show.";
