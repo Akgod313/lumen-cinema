@@ -25,6 +25,7 @@ export type Brand = {
   look: (typeof looks)[number];
   note: string;
   cutoff: number;
+  club?: boolean;
 };
 export type Offer = { code: string; percent: number; through: string };
 export type Terms = {

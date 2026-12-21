@@ -35,6 +35,7 @@ export const settings = z.object({
   slug: slug.nullable(),
   revision: z.number().int().min(0).max(2147483646),
   brand: z.object({
+    club: z.boolean().optional(),
     tone: z.enum(tonesKeys()),
     headline: z.string().trim().max(95),
     note: z.string().trim().max(100),

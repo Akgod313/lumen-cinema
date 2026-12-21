@@ -1,3 +1,4 @@
+import { memberCode, giftLabel } from "@/lib/engagement";
 import { afterDiscount, deadline, policy } from "@/lib/brand";
 import type { Program } from "@/lib/api";
 import { artwork, categoryPrices } from "@/lib/events";
@@ -65,9 +66,15 @@ export default function Booking({
     ),
     prices = categoryPrices(quote?.prices ?? priceList(hall, start), tier);
   const [code, setCode] = useState("");
+  const club = useQuery({
+    queryKey: ["club", company.id, user?.id],
+    queryFn: () => api.club.query({ companyId: company.id }),
+    enabled: !!user && !!company.brand?.club,
+    staleTime: 30000,
+  });
   const promo = useMutation({
-    mutationFn: () =>
-      api.promo.mutate({ companyId: company.id, code: code.trim() }),
+    mutationFn: (value: string) =>
+      api.promo.mutate({ companyId: company.id, code: value }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["program"] }),
   });
   const offer = promo.data;
@@ -366,6 +373,32 @@ export default function Booking({
             )}
             {mine && (
               <div className="offer-box">
+                {company.brand?.club && club.data && !offer && (
+                  <div className="club-preview">
+                    <b>
+                      Venue member · {club.data.visits}{" "}
+                      {club.data.visits === 1 ? "visit" : "visits"}
+                    </b>
+                    {club.data.visits >= 5 ? (
+                      <button
+                        className="link"
+                        disabled={promo.isPending || book.isPending}
+                        onClick={() => {
+                          setCode("");
+                          promo.mutate(memberCode);
+                        }}
+                      >
+                        Apply member rate · 10% off
+                      </button>
+                    ) : (
+                      <small>
+                        {5 - club.data.visits} more completed{" "}
+                        {club.data.visits === 4 ? "visit" : "visits"} to unlock
+                        10% off.
+                      </small>
+                    )}
+                  </div>
+                )}
                 {offer ? (
                   <>
                     <div className="row-label">
@@ -374,7 +407,7 @@ export default function Booking({
                     </div>
                     <div className="row-label">
                       <span>
-                        {offer.code} · {offer.percent}% off
+                        {giftLabel(offer.code)} · {offer.percent}% off
                       </span>
                       <strong>−{money(subtotal - total)}</strong>
                     </div>
@@ -400,14 +433,14 @@ export default function Booking({
                           !promo.isPending
                         ) {
                           event.preventDefault();
-                          promo.mutate();
+                          promo.mutate(code.trim());
                         }
                       }}
                       value={code}
                       maxLength={24}
                       autoComplete="off"
-                      aria-label="Promo code"
-                      placeholder="Promo code"
+                      aria-label="Promo or gift code"
+                      placeholder="Promo or gift code"
                       disabled={book.isPending || promo.isPending}
                       onChange={(e) => {
                         setCode(e.target.value.toUpperCase());
@@ -420,7 +453,7 @@ export default function Booking({
                       disabled={
                         book.isPending || promo.isPending || !code.trim()
                       }
-                      onClick={() => promo.mutate()}
+                      onClick={() => promo.mutate(code.trim())}
                     >
                       Apply
                     </button>

@@ -1,3 +1,4 @@
+import { calendar, memberCode } from "../src/lib/engagement";
 import { standard, deadline, afterDiscount, venuePath } from "../src/lib/brand";
 import { showClock, priceList, cost } from "../src/lib/pricing";
 import test from "node:test";
@@ -611,6 +612,11 @@ test("invitations grant scoped roles once, and revocation takes effect on the sa
     });
     assert.equal((await member.business.list())[0].role, role);
     await member.admin.overview(scope);
+    await member.admin.audience(scope);
+    await assert.rejects(member.business.gifts(scope), { code: "FORBIDDEN" });
+    await assert.rejects(member.business.issueGift({ ...scope, percent: 25 }), {
+      code: "FORBIDDEN",
+    });
     await assert.rejects(member.business.readBrand(scope), {
       code: "FORBIDDEN",
     });
@@ -1229,4 +1235,162 @@ test("customer cancellation stops exactly at the agreed cutoff", async (t) => {
   await assert.rejects(user.cancel({ bookingId: ticket.bookingId }), {
     code: "CONFLICT",
   });
+});
+
+test("sold-out alerts respect live holds, other users and purchases", async (t) => {
+  const { user, guest, admin, key, close } = await setup();
+  t.after(close);
+  await assert.rejects(guest.waitJoin(key), { code: "UNAUTHORIZED" });
+  await assert.rejects(user.waitJoin(key), { code: "CONFLICT" });
+  const seats = Object.keys((await user.availability(key)).prices);
+  assert.equal(seats.length, 40);
+  for (let i = 0; i < 30; i += 10)
+    await admin.book({ ...key, seats: seats.slice(i, i + 10) });
+  const hold = await admin.hold({ ...key, seats: seats.slice(30) });
+  await assert.rejects(admin.waitJoin(key), { code: "CONFLICT" });
+  await user.waitJoin(key);
+  await assert.rejects(user.waitJoin(key), { code: "CONFLICT" });
+  await admin.waitLeave(key);
+  assert.deepEqual((await admin.inbox()).waiting, []);
+  assert.equal((await user.inbox()).waiting[0].free, 0);
+  assert.equal((await admin.admin.audience({ companyId: "lumen" })).waiting, 1);
+  await admin.release({ id: hold.id });
+  assert.equal((await user.inbox()).waiting[0].free, 10);
+  await user.waitLeave(key);
+  assert.deepEqual((await user.inbox()).waiting, []);
+  const last = await admin.book({ ...key, seats: seats.slice(30) });
+  await user.waitJoin(key);
+  await admin.cancel({ bookingId: last.bookingId });
+  assert.equal((await user.inbox()).waiting[0].free, 10);
+  await user.book({ ...key, seats: [seats[39]] });
+  assert.deepEqual((await user.inbox()).waiting, []);
+});
+test("gift voucher is venue scoped, atomic across two orders and restored on cancellation", async (t) => {
+  const { user, admin, key, close } = await setup();
+  t.after(close);
+  const companyId = "lumen",
+    scope = { companyId };
+  const { code } = await admin.business.issueGift({ ...scope, percent: 20 });
+  assert.equal((await user.promo({ ...scope, code })).percent, 20);
+  const other = await user.business.create({
+    name: "Gift Theatre",
+    city: "Pune",
+  });
+  await assert.rejects(user.promo({ companyId: other.id, code }));
+  const both = await Promise.allSettled(
+    ["A1", "A2"].map((seat) =>
+      user.book({ ...key, seats: [seat], promo: code }),
+    ),
+  );
+  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal((await user.seats(key)).length, 1);
+  const [issued] = await user.tickets();
+  assert.equal(issued.terms?.promo, "Gift voucher");
+  assert.equal(issued.terms?.discount, 56);
+  assert.ok(!JSON.stringify(issued).includes(code));
+  assert.equal((await admin.business.gifts(scope))[0].used, 1);
+  await assert.rejects(admin.business.voidGift({ ...scope, code }));
+  await user.cancel({ bookingId: issued.bookingId });
+  assert.equal((await admin.business.gifts(scope))[0].used, 0);
+  await admin.business.voidGift({ ...scope, code });
+  await assert.rejects(user.book({ ...key, seats: ["A2"], promo: code }));
+});
+test("upcoming reminders and calendar contain no admission secrets", async (t) => {
+  const { user, key, close } = await setup();
+  t.after(close);
+  const sale = await user.book({ ...key, seats: ["A1"] });
+  const [pass] = await user.tickets();
+  const ics = calendar({
+    ...pass,
+    hall: { ...pass.hall, name: "North, Hall; 1\nEND:VEVENT" },
+  });
+  assert.ok(ics.includes("TRIGGER:-PT1H"));
+  assert.equal(ics.split("\r\nEND:VEVENT").length, 2);
+  assert.ok(!ics.includes(pass.entryCode!) && !ics.includes(pass.bookingId));
+  assert.ok(ics.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+  assert.equal((await user.inbox()).soon, 1);
+  await user.cancel({ bookingId: sale.bookingId });
+  assert.equal((await user.inbox()).soon, 0);
+  assert.equal(calendar((await user.tickets())[0]), "");
+});
+test("loyalty uses distinct completed visits, feedback is verified and venue totals are isolated", async (t) => {
+  const { user, admin, guest, close } = await setup();
+  t.after(close);
+  const scope = { companyId: "lumen" };
+  await admin.business.saveBrand({
+    ...scope,
+    settings: {
+      brand: { ...standard, club: true },
+      revision: 0,
+      slug: null,
+      offers: [],
+    },
+  });
+  const shows = (await guest.program()).shows
+    .filter((s) => s.hall.id === "studio")
+    .slice(0, 8);
+  const offer = { ...scope, code: memberCode };
+  assert.equal((await user.club(scope))?.visits, 0);
+  await assert.rejects(user.promo(offer));
+  const orders = [];
+  for (const [i, s] of shows.slice(0, 5).entries()) {
+    const order = await user.book({
+      hallId: s.hall.id,
+      start: s.start,
+      revision: 1,
+      seats: i === 0 ? ["A1", "A2"] : ["A1"],
+    });
+    orders.push(order);
+  }
+  const review = {
+    bookingId: orders[0].bookingId,
+    rating: 5,
+    topic: "Sound" as const,
+  };
+  await assert.rejects(user.rate(review), { code: "CONFLICT" });
+  for (const order of orders) {
+    const pass = (await user.tickets()).find(
+      (x) => x.bookingId === order.bookingId,
+    )!;
+    t.mock.method(Date, "now", () => pass.start - 60000);
+    await admin.admin.admit({ code: pass.entryCode! });
+    await assert.rejects(user.rate({ ...review, bookingId: order.bookingId }), {
+      code: "CONFLICT",
+    });
+    t.mock.restoreAll();
+  }
+  t.mock.method(Date, "now", () => shows[5].start - 30000);
+  await assert.rejects(admin.rate(review));
+  await user.rate(review);
+  await user.rate({ ...review, rating: 4 });
+  assert.equal(
+    (await user.tickets()).find((x) => x.bookingId === review.bookingId)
+      ?.rating,
+    4,
+  );
+  const stats = await admin.admin.audience(scope);
+  assert.equal(stats.average, 4);
+  assert.equal(stats.sound, 1);
+  assert.equal(stats.reviews, 1);
+  assert.equal(stats.repeat, 1);
+  assert.equal(stats.customers, 1);
+  assert.equal(stats.visits, 5);
+  const other = await user.business.create({
+    name: "Other Theatre",
+    city: "Pune",
+  });
+  assert.equal(
+    (await user.admin.audience({ companyId: other.id })).customers,
+    0,
+  );
+  assert.equal((await user.promo(offer)).percent, 10);
+  const member = await user.book({
+    hallId: shows[6].hall.id,
+    start: shows[6].start,
+    seats: ["D1"],
+    revision: 1,
+    promo: memberCode,
+  });
+  assert.equal(member.terms?.promo, "Member rate");
+  assert.equal(member.terms.discount, 28);
 });

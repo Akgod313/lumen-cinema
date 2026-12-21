@@ -1,3 +1,5 @@
+import { Reminder, Review, Waits } from "./Engagement";
+import type { Result } from "@/lib/api";
 import { TicketStrip } from "./Identity";
 import { tint } from "@/lib/brand";
 import { Invoice } from "./Invoice";
@@ -76,6 +78,8 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           <code>{t.bookingId}</code>
         </div>
       </div>
+      <Reminder ticket={t} />
+      <Review ticket={t} />
       {t.payment && <Invoice ticket={t} payment={t.payment} />}
       {t.cancelledAt ? (
         <p className="pass-options muted">
@@ -193,11 +197,15 @@ export function Confirmed({
   );
 }
 export function MyTickets({
+  inbox,
+  inboxError,
   browse,
   userId,
 }: {
   browse: () => void;
   userId: string;
+  inbox?: Result["inbox"];
+  inboxError: string;
 }) {
   const { data, error } = useQuery({
     queryKey: ["tickets", userId],
@@ -208,6 +216,14 @@ export function MyTickets({
   return (
     <main className="wrap page narrow">
       <h1>My tickets</h1>
+      <Notice>{inboxError}</Notice>
+      {inbox && <Waits inbox={inbox} />}
+      {!!inbox?.soon && (
+        <p className="hint">
+          {inbox.soon} {inbox.soon === 1 ? "show starts" : "shows start"} in the
+          next 24 hours.
+        </p>
+      )}
       <Notice>{message(error)}</Notice>
       {!data && !error && <Spinner />}
       {!data?.length && data && (
@@ -220,7 +236,17 @@ export function MyTickets({
           </button>
         </div>
       )}
-      {!error && data?.map((t) => <Pass key={t.bookingId} ticket={t} />)}
+      {!error &&
+        data
+          ?.slice()
+          .sort((a, b) => {
+            const soon = (t: Ticket) =>
+              !t.cancelledAt && !t.checkedAt && t.start > Date.now()
+                ? t.start
+                : Infinity;
+            return soon(a) - soon(b) || b.bookedAt - a.bookedAt;
+          })
+          .map((t) => <Pass key={t.bookingId} ticket={t} />)}
     </main>
   );
 }

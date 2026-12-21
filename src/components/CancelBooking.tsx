@@ -29,6 +29,7 @@ export function CancelBooking({
         predicate: (q) =>
           [
             "tickets",
+            "inbox",
             "finance",
             "breakdown",
             "overview",

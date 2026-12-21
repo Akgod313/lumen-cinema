@@ -1,3 +1,5 @@
+import { WaitButton } from "./Engagement";
+import type { Result } from "@/lib/api";
 import { artwork, eventPrices } from "@/lib/events";
 import { priceList, priceRange } from "../lib/pricing";
 import { capacity, planSize } from "@/lib/seatPlan";
@@ -15,6 +17,9 @@ export type FindShow = {
   day?: string;
 };
 export function Showtimes({
+  signedIn,
+  signIn,
+  inbox,
   program,
   criteria,
   choose,
@@ -22,6 +27,9 @@ export function Showtimes({
 }: {
   program: Program;
   criteria: FindShow;
+  signedIn: boolean;
+  signIn: () => void;
+  inbox?: Result["inbox"];
   choose: (show: Screening, format: string) => void;
   back: () => void;
 }) {
@@ -109,28 +117,34 @@ export function Showtimes({
                 </p>
               </div>
               <div className="slots">
-                {shows.map((s) => (
-                  <button
-                    key={s.id}
-                    className="slot"
-                    disabled={s.sold + s.held >= capacity(s.hall)}
-                    onClick={() => choose(s, format)}
-                  >
-                    <span>{time(s.start)}</span>
-                    <small className="show-price">
-                      {priceRange(
-                        eventPrices(priceList(hall, s.start), s.tiers),
-                      )}
-                    </small>
-                    <small>
-                      {s.sold >= capacity(s.hall)
-                        ? "Sold out"
-                        : s.sold + s.held >= capacity(s.hall)
-                          ? "On hold"
-                          : capacity(s.hall) - s.sold - s.held + " available"}
-                    </small>
-                  </button>
-                ))}
+                {shows.map((s) =>
+                  s.sold + s.held >= capacity(s.hall) ? (
+                    <WaitButton
+                      key={s.id}
+                      show={s}
+                      held={s.sold < capacity(s.hall)}
+                      user={signedIn}
+                      signIn={signIn}
+                      inbox={inbox}
+                    />
+                  ) : (
+                    <button
+                      key={s.id}
+                      className="slot"
+                      onClick={() => choose(s, format)}
+                    >
+                      <span>{time(s.start)}</span>
+                      <small className="show-price">
+                        {priceRange(
+                          eventPrices(priceList(hall, s.start), s.tiers),
+                        )}
+                      </small>
+                      <small>
+                        {capacity(s.hall) - s.sold - s.held + " available"}
+                      </small>
+                    </button>
+                  ),
+                )}
               </div>
             </article>
           );
@@ -146,6 +160,12 @@ export function Showtimes({
           </p>
         )}
       </div>
+      {results.some((s) => s.sold + s.held >= capacity(s.hall)) && (
+        <p className="hint">
+          Join the waitlist to see openings in My tickets while Lumen is open.
+          Joining does not reserve a seat.
+        </p>
+      )}
       <p className="hint">All showtimes are in India Standard Time.</p>
     </main>
   );

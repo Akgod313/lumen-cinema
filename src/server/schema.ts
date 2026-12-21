@@ -154,6 +154,40 @@ export const holds = sqliteTable(
   },
   (t) => [index("hold_by_show").on(t.hallId, t.start, t.expires)],
 );
+export const waitlist = sqliteTable(
+  "waitlist",
+  {
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    hallId: text()
+      .notNull()
+      .references(() => halls.id, { onDelete: "cascade" }),
+    start: integer().notNull(),
+    performanceId: text().references(() => performances.id, {
+      onDelete: "cascade",
+    }),
+    title: text().notNull(),
+    capacity: integer().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.hallId, t.start] }),
+    index("waiting_show").on(t.hallId, t.start),
+  ],
+);
+export const gifts = sqliteTable(
+  "gifts",
+  {
+    code: text().primaryKey(),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    percent: integer().notNull(),
+    issued: integer().notNull(),
+    voided: integer(),
+  },
+  (t) => [index("venue_gifts").on(t.companyId, t.issued)],
+);
 export const passes = sqliteTable(
   "passes",
   {
@@ -171,10 +205,16 @@ export const passes = sqliteTable(
     checkedBy: text(),
     cancelledAt: integer(),
     cancelledBy: text(),
+    rating: integer(),
+    feedback: text(),
+    gift: text().references(() => gifts.code),
     terms: text({ mode: "json" }).$type<Terms>(),
     snapshot: text({ mode: "json" }).$type<Ticket>(),
   },
   (t) => [
+    uniqueIndex("active_gift")
+      .on(t.gift)
+      .where(sql`cancelledAt is null`),
     index("personal_passes").on(t.userId),
     index("company_passes").on(t.companyId, t.start),
   ],

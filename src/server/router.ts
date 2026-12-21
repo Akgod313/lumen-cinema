@@ -1,3 +1,5 @@
+import * as engagement from "./engagement";
+import { giftLabel } from "../lib/engagement";
 import * as branding from "./branding";
 import { deadline, afterDiscount, type Terms } from "../lib/brand";
 import * as finance from "./finance";
@@ -236,6 +238,19 @@ export const appRouter = t.router({
       .mutation(({ ctx, input }) =>
         branding.saveBrand(ctx, input.companyId, input.settings),
       ),
+    issueGift: auth
+      .input(changeScope.extend({ percent: z.number().int().min(1).max(90) }))
+      .mutation(({ ctx, input }) =>
+        engagement.issue(ctx, input.companyId, input.percent),
+      ),
+    gifts: auth
+      .input(changeScope)
+      .query(({ ctx, input }) => engagement.giftList(ctx, input.companyId)),
+    voidGift: auth
+      .input(changeScope.extend({ code: engagement.giftCode }))
+      .mutation(({ ctx, input }) =>
+        engagement.revoke(ctx, input.companyId, input.code),
+      ),
     list: auth.query(({ ctx }) => business.workspaces(ctx)),
     create: auth
       .input(
@@ -266,10 +281,25 @@ export const appRouter = t.router({
       .input(changeScope.extend({ published: z.boolean() }))
       .mutation(({ ctx, input }) => business.publish(ctx, input)),
   }),
+  inbox: auth.query(({ ctx }) => engagement.inbox(ctx)),
+  waitJoin: auth
+    .input(showKey)
+    .mutation(async ({ ctx, input }) =>
+      engagement.join(ctx, await activeShow(ctx.db, input)),
+    ),
+  waitLeave: auth
+    .input(showKey)
+    .mutation(({ ctx, input }) => engagement.leave(ctx, input)),
+  rate: auth
+    .input(engagement.feedback)
+    .mutation(({ ctx, input }) => engagement.rate(ctx, input)),
+  club: auth
+    .input(changeScope)
+    .query(({ ctx, input }) => engagement.club(ctx, input.companyId)),
   promo: auth
-    .input(changeScope.extend({ code: branding.code }))
+    .input(changeScope.extend({ code: engagement.offerCode }))
     .mutation(({ ctx, input }) =>
-      branding.promo(ctx.db, input.companyId, input.code),
+      engagement.quote(ctx, input.companyId, input.code),
     ),
   program: t.procedure
     .input(scope.extend({ slug: branding.slug.optional() }).optional())
@@ -376,7 +406,7 @@ export const appRouter = t.router({
         holdId: z.string().uuid().optional(),
         simulation: finance.simulation.optional(),
         revision: z.number().int().nonnegative().default(0),
-        promo: branding.code.optional(),
+        promo: engagement.offerCode.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -397,7 +427,7 @@ export const appRouter = t.router({
       if (company.revision !== input.revision)
         conflict("The venue updated its terms. Review them and confirm again.");
       const offer = input.promo
-        ? await branding.promo(ctx.db, company.id, input.promo)
+        ? await engagement.quote(ctx, company.id, input.promo)
         : undefined;
       if (offer && offer.revision !== company.revision)
         conflict("This offer changed. Apply the code again.");
@@ -422,18 +452,21 @@ export const appRouter = t.router({
         price: seatPrices[seats[0]],
       };
       const total = Object.values(seatPrices).reduce((a, b) => a + b, 0);
-      const terms: Terms | undefined = company.brand
-        ? {
-            brand: company.brand,
-            until: deadline(start, company.brand.cutoff),
-            ...(offer
-              ? {
-                  promo: offer.code,
-                  discount: seats.reduce((n, id) => n + prices[id], 0) - total,
-                }
-              : {}),
-          }
-        : undefined;
+      const gift = offer?.code.startsWith("G.") ? offer.code : null;
+      const terms: Terms | undefined =
+        company.brand || offer
+          ? {
+              brand: company.brand ?? undefined,
+              until: deadline(start, company.brand?.cutoff ?? 0),
+              ...(offer
+                ? {
+                    promo: giftLabel(offer.code),
+                    discount:
+                      seats.reduce((n, id) => n + prices[id], 0) - total,
+                  }
+                : {}),
+            }
+          : undefined;
       if (
         input.simulation &&
         (!input.holdId || input.simulation.expected !== total)
@@ -490,7 +523,7 @@ export const appRouter = t.router({
             if (terms) {
               const stamp = db
                 .update(passes)
-                .set({ terms })
+                .set({ terms, gift })
                 .where(eq(passes.bookingId, bookingId));
               if (attempt)
                 await db.batch([
@@ -506,6 +539,8 @@ export const appRouter = t.router({
         );
       } catch (error) {
         const Cause = error instanceof Error ? String(error.cause) : "";
+        if (gift && /Invalid gift|passes.gift/i.test(String(error) + Cause))
+          conflict("This gift voucher is no longer available.");
         if (
           /NOT NULL constraint failed: admissions.price/.test(
             String(error) + Cause,
@@ -549,6 +584,9 @@ export const appRouter = t.router({
     .input(entry.bookingKey)
     .mutation(({ ctx, input }) => entry.cancel(ctx, input.bookingId)),
   admin: t.router({
+    audience: auth
+      .input(changeScope)
+      .query(({ ctx, input }) => engagement.audience(ctx, input.companyId)),
     finance: admin
       .input(finance.period)
       .query(({ ctx, input }) =>

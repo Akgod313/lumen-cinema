@@ -96,6 +96,7 @@ export function Logo() {
   );
 }
 type HeaderProps = {
+  updates?: number;
   company?: Program["company"];
   city?: string;
   user: PublicUser | null;
@@ -107,6 +108,7 @@ type HeaderProps = {
   search: () => void;
 };
 export function Header({
+  updates = 0,
   company,
   city = "Bengaluru",
   user,
@@ -153,6 +155,18 @@ export function Header({
               aria-current={active === key ? "page" : undefined}
             >
               {["What's on", "Venues", "My tickets"][i]}
+              {key === "tickets" && updates > 0 && (
+                <span
+                  className="inbox-badge"
+                  aria-label={
+                    updates === 1
+                      ? "1 upcoming show or waitlist opening"
+                      : updates + " upcoming shows or waitlist openings"
+                  }
+                >
+                  {updates}
+                </span>
+              )}
             </button>
           ))}
         </nav>

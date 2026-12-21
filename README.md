@@ -10,7 +10,7 @@ Sign in at `/business` and choose **Create company**. The creator owns that work
 - Under **Team**, choose a role and create an invitation code. Share it privately with the intended recipient. The label is a reminder, not an identity check. The first eligible signed-in account to enter the code under **Join a team** receives access. Codes expire after 48 hours. An owner can revoke a pending code or remove an active member.
 - The workspace switcher is available after sign-in. Existing admins own the original Lumen cinema only. Its public page stays open at `/`. The legacy `/admin` route remains available for those admins.
 - New companies start with a blank programme. Times use IST and prices use INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
-- Apply all Supabase migrations in order, through `20261221190000_venue_identity.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+- Apply all Supabase migrations in order, through `20261221210000_engagement.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
 
 ## Branding, offers and website widget
 
@@ -20,6 +20,14 @@ Owners open **Business → Branding** to preview and save a welcome line, logo, 
 - Choose a customer cancellation cutoff at showtime or 30 minutes, 1 hour, 2 hours or 24 hours before it. Final sale disables customer cancellation. When the deadline has passed, a new booking is final. Authorised managers and owners may still cancel an unused group before the start. Saved ticket designs and cancellation deadlines stay with the booking.
 - Add up to 12 reusable codes with a 1–90% discount and optional expiry date inclusive in IST. Type one code after holding seats. The server checks the venue, expiry and settings revision, then applies the percentage to each seat after category pricing and rounds to whole rupees. Simulated payments and refunds use the discounted amount.
 - Once bookings are open, copy the widget HTML to a site that permits iframes. It shows up to six available performances and opens the selected seating plan in a new tab. Sign-in and checkout stay on Lumen.
+
+## Reminders, waitlists and venue rewards
+
+- **My tickets** shows booking confirmations, the next 24 hours of reminders and waitlist openings. Updates refresh every 30 seconds while Lumen is open and active. No email or SMS is sent. **Add to calendar** downloads an event with a one-hour reminder. Imported events must be updated or removed manually if plans change.
+- For sold-out shows or seats on hold, sign in and choose **Join waitlist**. Open **My tickets** to leave or choose newly available seats after a cancellation or an expired hold. Joining gives no priority or reservation. Booking clears that show's waitlist entry for the buyer.
+- After check-in and the end of a show, customers can leave or edit one star rating and topic per booking. **Business → Audience** summarises completed attendance, returning accounts, ratings, topics and upcoming waitlist demand per company.
+- Under **Branding**, owners can enable a 10% member rate. After five distinct completed showtimes with check-in at the company, the customer can select the rate at checkout. Group size does not change the visit count.
+- Under **Audience**, owners can issue a single-use 1–90% gift code or revoke an unused one. Share codes privately. Anyone with a valid code can redeem it at that company. Cancellation restores the code. Vouchers have no cash value. A booking accepts one discount across offers, gifts and the member rate.
 
 ## Reservations and entry
 

@@ -1,3 +1,5 @@
+import { Audience } from "./Audience";
+import { Heart } from "lucide-react";
 import { Branding } from "./Branding";
 import { Palette } from "lucide-react";
 import { Finance } from "./Finance";
@@ -43,6 +45,7 @@ const tabs = [
   "Events",
   "Check-in",
   "Finance",
+  "Audience",
   "Branding",
   "Team",
 ] as const;
@@ -82,7 +85,7 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
         </div>
         {tabs.map((t, i) => {
           if (
-            (!canManage && t !== "Overview") ||
+            (!canManage && t !== "Overview" && t !== "Audience") ||
             ((t === "Team" || t === "Branding") && w.role !== "owner")
           )
             return null;
@@ -93,6 +96,7 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
             CalendarDays,
             ScanLine,
             Wallet,
+            Heart,
             Palette,
             UserPlus,
           ][i];
@@ -119,7 +123,9 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
       )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Branding" ? (
+        tab === "Audience" ? (
+          <Audience workspace={w} />
+        ) : tab === "Branding" ? (
           <Branding workspace={w} />
         ) : tab === "Finance" ? (
           <Finance companyId={companyId} />

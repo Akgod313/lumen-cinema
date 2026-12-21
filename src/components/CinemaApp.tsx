@@ -82,6 +82,14 @@ function Shell({ admin, clerk }: Props) {
     refetchInterval: 30000,
   });
   const user = session?.user || null;
+  const alerts = useQuery({
+    queryKey: ["inbox", user?.id],
+    queryFn: () => api.inbox.query(),
+    enabled: !!user && !admin && !widget,
+    refetchInterval: 30000,
+    retry: false,
+  });
+  const inbox = user && !alerts.error ? alerts.data : undefined;
   const [companyId] = useState(() =>
     typeof window === "undefined"
       ? undefined
@@ -290,6 +298,10 @@ function Shell({ admin, clerk }: Props) {
       }}
     >
       <Header
+        updates={
+          (inbox?.soon ?? 0) +
+          (inbox?.waiting.filter((w) => w.free > 0).length ?? 0)
+        }
         company={program?.company}
         city={program?.company.city}
         user={user}
@@ -386,7 +398,12 @@ function Shell({ admin, clerk }: Props) {
             tickets={() => go("tickets")}
           />
         ) : page.kind === "tickets" && user && !error ? (
-          <MyTickets browse={() => go("movies")} userId={user.id} />
+          <MyTickets
+            inbox={inbox}
+            inboxError={message(alerts.error)}
+            browse={() => go("movies")}
+            userId={user.id}
+          />
         ) : page.kind === "book" && program ? (
           <Booking
             key={page.selection.id}
@@ -404,12 +421,16 @@ function Shell({ admin, clerk }: Props) {
             }
             success={(ticket) => {
               void client.invalidateQueries({ queryKey: ["program"] });
+              void client.invalidateQueries({ queryKey: ["inbox"] });
               void client.invalidateQueries({ queryKey: ["tickets"] });
               if (user) navigate({ kind: "confirmed", ticket, owner: user.id });
             }}
           />
         ) : page.kind === "shows" && program ? (
           <Showtimes
+            inbox={inbox}
+            signedIn={!!user}
+            signIn={() => login("login")}
             program={program}
             criteria={page.criteria}
             choose={(selection, format) =>

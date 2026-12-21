@@ -1538,3 +1538,137 @@
     flex-basis: 100%;
   }
 }
+
+.inbox-badge {
+  font-size: 0.66rem;
+  line-height: 1.6;
+  min-width: 17px;
+  padding: 0 4px;
+  display: inline-block;
+  margin-left: 5px;
+  background: var(--color-accent-mint);
+  color: var(--ink);
+  border-radius: 12px;
+  vertical-align: middle;
+}
+.wait-option .slot small:first-of-type:before {
+  background: var(--text-secondary);
+}
+.wait-option .slot small:last-child:before {
+  display: none;
+}
+.wait-option .slot small:last-child,
+.review-stars button,
+.reminder .link,
+.club-preview .link {
+  color: var(--color-accent-mint);
+}
+.wait-option .slot[aria-pressed="true"] {
+  border-color: var(--color-accent-mint);
+}
+.wait-card {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.wait-card h2,
+.reminder .link,
+.review-stars,
+.wait-entry,
+.topic-bar,
+.gift-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wait-card h2 {
+  font-size: 1.15rem;
+  margin-bottom: 8px;
+}
+.wait-card p,
+.reminder,
+.gift-row,
+.club-preview {
+  font-size: 0.88rem;
+}
+.wait-entry {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.wait-entry > div {
+  margin-right: auto;
+}
+.wait-entry p,
+.reminder span {
+  color: var(--text-secondary);
+}
+.review-stars button {
+  padding: 6px;
+}
+.club-preview {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  justify-items: start;
+}
+.audience-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.topic-bar {
+  font-size: 0.86rem;
+}
+.topic-bar span {
+  min-width: 96px;
+}
+.topic-bar progress {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--color-accent-mint);
+}
+.gift-form {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.gift-form label {
+  width: 118px;
+}
+.gift-row {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 14px;
+  display: grid;
+  gap: 10px;
+}
+.gift-row :is(.biz-actions, .biz-copy) {
+  min-width: 0;
+}
+.gift-row .biz-copy {
+  flex: 1 1 125px;
+}
+@media (max-width: 1100px) {
+  .audience-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 460px) {
+  .review-stars {
+    gap: 4px;
+  }
+  .wait-entry > div {
+    width: 100%;
+  }
+  .wait-card {
+    padding: 14px;
+  }
+  .inbox-badge {
+    position: absolute;
+    top: 0;
+    right: -10px;
+  }
+}

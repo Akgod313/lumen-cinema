@@ -250,6 +250,24 @@ function Editor({
             </p>
           </section>
           <section className="panel identity-section">
+            <h2>Customer loyalty</h2>
+            <label>
+              Member rate
+              <Select
+                value={brand.club ? "on" : "off"}
+                onChange={(e) => update({ club: e.target.value === "on" })}
+              >
+                <option value="off">Off</option>
+                <option value="on">10% off after five visits</option>
+              </Select>
+            </label>
+            <p className="muted">
+              Each distinct checked-in showtime counts once after the show ends.
+              Members can choose this rate at checkout while enabled. Discounts
+              cannot be combined.
+            </p>
+          </section>
+          <section className="panel identity-section">
             <h2>Promo codes</h2>
             <p className="muted">
               One code per booking. Discounts round to the nearest rupee per
