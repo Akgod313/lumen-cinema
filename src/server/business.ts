@@ -8,6 +8,7 @@ export type Scope = {
   name: string;
   city: string;
   published: boolean;
+  slug?: string | null;
   role: "owner" | "manager" | "analyst";
 };
 export type MemberContext = { db: Store; user: PublicUser };
@@ -16,6 +17,7 @@ const view = {
   name: companies.name,
   city: companies.city,
   published: companies.published,
+  slug: companies.slug,
 };
 export async function workspaces({
   db,
@@ -64,12 +66,25 @@ export async function access(
     forbidden();
   return w;
 }
-export async function publicCompany(db: Store, id: string) {
-  const [row] = await query(db, "publicCompany", { companyId: id }, (db) =>
-    db
-      .select(view)
-      .from(companies)
-      .where(and(eq(companies.id, id), eq(companies.published, true))),
+export async function publicCompany(db: Store, id: string, slug?: string) {
+  const [row] = await query(
+    db,
+    "publicCompany",
+    { companyId: id, slug },
+    (db) =>
+      db
+        .select({
+          ...view,
+          brand: companies.brand,
+          revision: companies.revision,
+        })
+        .from(companies)
+        .where(
+          and(
+            slug ? eq(companies.slug, slug) : eq(companies.id, id),
+            eq(companies.published, true),
+          ),
+        ),
   );
   if (!row)
     throw new TRPCError({

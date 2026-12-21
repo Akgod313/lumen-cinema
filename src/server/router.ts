@@ -1,3 +1,5 @@
+import * as branding from "./branding";
+import { deadline, afterDiscount, type Terms } from "../lib/brand";
 import * as finance from "./finance";
 import { testPayments } from "./schema";
 import { filmById } from "../lib/catalog";
@@ -24,12 +26,6 @@ import { categoryPrices } from "../lib/events";
 
 import { formats, type Ticket } from "../lib/catalog";
 
-const legacyCompany = {
-  id: "lumen",
-  name: "Lumen Cinema",
-  city: "Bengaluru",
-  published: true,
-};
 export async function createContext(
   db: Store,
   token: string | undefined,
@@ -232,6 +228,14 @@ export const appRouter = t.router({
     ctx.setToken("");
   }),
   business: t.router({
+    readBrand: auth
+      .input(changeScope)
+      .query(({ ctx, input }) => branding.readBrand(ctx, input.companyId)),
+    saveBrand: auth
+      .input(changeScope.extend({ settings: branding.settings }))
+      .mutation(({ ctx, input }) =>
+        branding.saveBrand(ctx, input.companyId, input.settings),
+      ),
     list: auth.query(({ ctx }) => business.workspaces(ctx)),
     create: auth
       .input(
@@ -262,78 +266,86 @@ export const appRouter = t.router({
       .input(changeScope.extend({ published: z.boolean() }))
       .mutation(({ ctx, input }) => business.publish(ctx, input)),
   }),
-  program: t.procedure.input(scope.optional()).query(async ({ ctx, input }) => {
-    const companyId = input?.companyId ?? "lumen";
-    const company =
-      companyId === "lumen"
-        ? legacyCompany
-        : await business.publicCompany(ctx.db, companyId);
-    const rooms = await query(ctx.db, "rooms", { companyId }, (db) =>
-      db
-        .select()
-        .from(halls)
-        .where(eq(halls.companyId, companyId))
-        .orderBy(asc(halls.name)),
-    );
-    const entries = await programming.calendar(ctx.db, companyId);
-    const counts = await query(
-      ctx.db,
-      "counts",
-      { companyId, includeHeld: true, userId: ctx.user?.id },
-      (db) =>
+  promo: auth
+    .input(changeScope.extend({ code: branding.code }))
+    .mutation(({ ctx, input }) =>
+      branding.promo(ctx.db, input.companyId, input.code),
+    ),
+  program: t.procedure
+    .input(scope.extend({ slug: branding.slug.optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const company = await business.publicCompany(
+        ctx.db,
+        input?.companyId ?? "lumen",
+        input?.slug,
+      );
+      const companyId = company.id;
+      const rooms = await query(ctx.db, "rooms", { companyId }, (db) =>
         db
-          .select({
-            hallId: admissions.hallId,
-            start: admissions.start,
-            count: sql<number>`count(*)`,
-            held: sql<number>`0`,
-          })
-          .from(admissions)
-          .innerJoin(halls, eq(halls.id, admissions.hallId))
-          .where(
-            and(
-              eq(halls.companyId, companyId),
-              sql`${admissions.start}>${Date.now()}`,
+          .select()
+          .from(halls)
+          .where(eq(halls.companyId, companyId))
+          .orderBy(asc(halls.name)),
+      );
+      const entries = await programming.calendar(ctx.db, companyId);
+      const counts = await query(
+        ctx.db,
+        "counts",
+        { companyId, includeHeld: true, userId: ctx.user?.id },
+        (db) =>
+          db
+            .select({
+              hallId: admissions.hallId,
+              start: admissions.start,
+              count: sql<number>`count(*)`,
+              held: sql<number>`0`,
+            })
+            .from(admissions)
+            .innerJoin(halls, eq(halls.id, admissions.hallId))
+            .where(
+              and(
+                eq(halls.companyId, companyId),
+                sql`${admissions.start}>${Date.now()}`,
+              ),
+            )
+            .groupBy(admissions.hallId, admissions.start)
+            .unionAll(
+              db
+                .select({
+                  hallId: holds.hallId,
+                  start: holds.start,
+                  count: sql<number>`0`,
+                  held: sql<number>`sum(json_array_length(${holds.seats}))`,
+                })
+                .from(holds)
+                .innerJoin(halls, eq(halls.id, holds.hallId))
+                .where(
+                  and(
+                    eq(halls.companyId, companyId),
+                    sql`${holds.expires}>${Date.now()}`,
+                    ctx.user ? sql`${holds.userId}<>${ctx.user.id}` : undefined,
+                  ),
+                )
+                .groupBy(holds.hallId, holds.start),
             ),
-          )
-          .groupBy(admissions.hallId, admissions.start)
-          .unionAll(
-            db
-              .select({
-                hallId: holds.hallId,
-                start: holds.start,
-                count: sql<number>`0`,
-                held: sql<number>`sum(json_array_length(${holds.seats}))`,
-              })
-              .from(holds)
-              .innerJoin(halls, eq(halls.id, holds.hallId))
-              .where(
-                and(
-                  eq(halls.companyId, companyId),
-                  sql`${holds.expires}>${Date.now()}`,
-                  ctx.user ? sql`${holds.userId}<>${ctx.user.id}` : undefined,
-                ),
-              )
-              .groupBy(holds.hallId, holds.start),
-          ),
-    );
-    const sales = counts.filter((c) => c.count > 0),
-      locks = counts.filter((c) => c.held > 0);
-    const shows = programming.upcoming(rooms, entries, sales);
-    return {
-      rooms,
-      company,
-      shows: shows.map((s) => ({
-        ...s,
-        held:
-          locks.find((c) => c.hallId === s.hall.id && c.start === s.start)
-            ?.held ?? 0,
-        sold:
-          sales.find((c) => c.hallId === s.hall.id && c.start === s.start)
-            ?.count ?? 0,
-      })),
-    };
-  }),
+      );
+      const sales = counts.filter((c) => c.count > 0),
+        locks = counts.filter((c) => c.held > 0);
+      const shows = programming.upcoming(rooms, entries, sales);
+      return {
+        rooms,
+        company,
+        shows: shows.map((s) => ({
+          ...s,
+          held:
+            locks.find((c) => c.hallId === s.hall.id && c.start === s.start)
+              ?.held ?? 0,
+          sold:
+            sales.find((c) => c.hallId === s.hall.id && c.start === s.start)
+              ?.count ?? 0,
+        })),
+      };
+    }),
   seats: t.procedure.input(showKey).query(async ({ ctx, input }) => {
     await activeShow(ctx.db, input);
     return reserved(ctx.db, input);
@@ -363,6 +375,8 @@ export const appRouter = t.router({
         seats: entry.seatSet,
         holdId: z.string().uuid().optional(),
         simulation: finance.simulation.optional(),
+        revision: z.number().int().nonnegative().default(0),
+        promo: branding.code.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -376,16 +390,23 @@ export const appRouter = t.router({
           code: "BAD_REQUEST",
           message: "Choose a valid ticket category.",
         });
-      const company =
-        hall.companyId && hall.companyId !== "lumen"
-          ? await business.publicCompany(ctx.db, hall.companyId)
-          : legacyCompany;
+      const company = await business.publicCompany(
+        ctx.db,
+        hall.companyId ?? "lumen",
+      );
+      if (company.revision !== input.revision)
+        conflict("The venue updated its terms. Review them and confirm again.");
+      const offer = input.promo
+        ? await branding.promo(ctx.db, company.id, input.promo)
+        : undefined;
+      if (offer && offer.revision !== company.revision)
+        conflict("This offer changed. Apply the code again.");
       const seats = entry.checkSeats(hall, input.seats);
       if ((hall.pricing?.version ?? 0) !== input.version)
         conflict("Prices changed. Check the updated total and confirm again.");
       const prices = categoryPrices(priceList(hall, start), tier);
       const seatPrices = Object.fromEntries(
-        seats.map((id) => [id, prices[id]]),
+        seats.map((id) => [id, afterDiscount(prices[id], offer?.percent ?? 0)]),
       );
       const bookingId = crypto
         .randomUUID()
@@ -401,6 +422,18 @@ export const appRouter = t.router({
         price: seatPrices[seats[0]],
       };
       const total = Object.values(seatPrices).reduce((a, b) => a + b, 0);
+      const terms: Terms | undefined = company.brand
+        ? {
+            brand: company.brand,
+            until: deadline(start, company.brand.cutoff),
+            ...(offer
+              ? {
+                  promo: offer.code,
+                  discount: seats.reduce((n, id) => n + prices[id], 0) - total,
+                }
+              : {}),
+          }
+        : undefined;
       if (
         input.simulation &&
         (!input.holdId || input.simulation.expected !== total)
@@ -433,6 +466,8 @@ export const appRouter = t.router({
           {
             ...details,
             attempt,
+            revision: company.revision,
+            promo: offer?.code,
             holdId: input.holdId,
             performanceId: input.performanceId,
             hallId: hall.id,
@@ -446,13 +481,25 @@ export const appRouter = t.router({
               seats.map((seat) => ({
                 ...details,
                 // Abort the entire multi-seat INSERT if management changed the quote since the read.
-                price: sql`case when ${available} and ${unchanged} and (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id} and exists(select 1 from companies c where c.id=halls.companyId and c.published=1))=${input.version} then ${seatPrices[seat]} else null end`,
+                price: sql`case when ${available} and ${unchanged} and (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id} and exists(select 1 from companies c where c.id=halls.companyId and c.published=1 and c.revision=${company.revision}))=${input.version} then ${seatPrices[seat]} else null end`,
                 seat,
                 hallId: hall.id,
                 userId: ctx.user.id,
               })),
             );
-            if (attempt)
+            if (terms) {
+              const stamp = db
+                .update(passes)
+                .set({ terms })
+                .where(eq(passes.bookingId, bookingId));
+              if (attempt)
+                await db.batch([
+                  insert,
+                  stamp,
+                  db.insert(testPayments).values(attempt),
+                ]);
+              else await db.batch([insert, stamp]);
+            } else if (attempt)
               await db.batch([insert, db.insert(testPayments).values(attempt)]);
             else await insert;
           },
@@ -480,6 +527,7 @@ export const appRouter = t.router({
       }
       return {
         ...details,
+        terms,
         ...(attempt
           ? {
               payment: {

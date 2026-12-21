@@ -10,14 +10,23 @@ Sign in at `/business` and choose **Create company**. The creator owns that work
 - Under **Team**, choose a role and create an invitation code. Share it privately with the intended recipient. The label is a reminder, not an identity check. The first eligible signed-in account to enter the code under **Join a team** receives access. Codes expire after 48 hours. An owner can revoke a pending code or remove an active member.
 - The workspace switcher is available after sign-in. Existing admins own the original Lumen cinema only. Its public page stays open at `/`. The legacy `/admin` route remains available for those admins.
 - New companies start with a blank programme. Times use IST and prices use INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
-- Apply all Supabase migrations in order, through `20261221160000_test_payments.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+- Apply all Supabase migrations in order, through `20261221190000_venue_identity.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+
+## Branding, offers and website widget
+
+Owners open **Business → Branding** to preview and save a welcome line, logo, one of six accent colours, ticket style and admission message. The browser resizes PNG, JPEG and WebP logos up to 5 MB to a small square WebP. Without a logo, the venue uses its initial. The public page retains Lumen attribution.
+
+- A short address such as `/?venue=studio-six` is optional and permanent once saved. Existing company links still work. Pausing bookings hides both addresses and the widget.
+- Choose a customer cancellation cutoff at showtime or 30 minutes, 1 hour, 2 hours or 24 hours before it. Final sale disables customer cancellation. When the deadline has passed, a new booking is final. Authorised managers and owners may still cancel an unused group before the start. Saved ticket designs and cancellation deadlines stay with the booking.
+- Add up to 12 reusable codes with a 1–90% discount and optional expiry date inclusive in IST. Type one code after holding seats. The server checks the venue, expiry and settings revision, then applies the percentage to each seat after category pricing and rounds to whole rupees. Simulated payments and refunds use the discounted amount.
+- Once bookings are open, copy the widget HTML to a site that permits iframes. It shows up to six available performances and opens the selected seating plan in a new tab. Sign-in and checkout stay on Lumen.
 
 ## Reservations and entry
 
 1. Sign in, select up to ten seats and choose **Hold seats**. Each account can have one active hold. It ends after five minutes or at showtime, whichever comes first. Returning to the same show restores the hold. Release it to change seats. A hold reserves inventory and checkout rechecks the price before confirming.
 2. Choose **Confirm booking**. Open **My tickets → Show entry pass** to see one QR and manual code for the entire group. Keep these private. The first successful admission uses the pass for everyone.
 3. Owners and managers open **Check-in** in the correct workspace. Scan with the camera over HTTPS, choose an image or enter the pass code. Camera and image decoding happen on the device. Validation needs an online connection. Check the event, hall, time and seats before choosing **Admit group**. Entry opens one hour before the start and closes at the scheduled end. Admit only after Lumen confirms success.
-4. Before showtime, the purchaser can cancel an unused group in **My tickets**. Owners and managers can do the same under **Seat bookings**. This invalidates the pass, returns all seats and preserves the cancelled ticket in the purchaser's history. The simulator reverses the full test amount. Partial cancellations are unsupported.
+4. Within the agreed cancellation window, the purchaser can cancel an unused group in **My tickets**. Owners and managers can do the same under **Seat bookings**. This invalidates the pass, returns all seats and preserves the cancelled ticket in the purchaser's history. The simulator reverses the full test amount. Partial cancellations are unsupported.
 
 ## Test checkout and Finance
 

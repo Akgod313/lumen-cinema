@@ -1,3 +1,4 @@
+import { venuePath } from "@/lib/brand";
 import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -203,7 +204,7 @@ export function WorkspaceHome({
   );
 }
 
-function CopyValue({ value, label }: { value: string; label: string }) {
+export function CopyValue({ value, label }: { value: string; label: string }) {
   const [status, set] = useState("");
   return (
     <div className="biz-actions">
@@ -248,8 +249,7 @@ export function BookingPage({
       open(false);
     },
   });
-  const url =
-    window.location.origin + (w.id === "lumen" ? "/" : "/?company=" + w.id);
+  const url = window.location.origin + venuePath(w.id, w.slug);
   const label = w.published ? "Pause bookings" : "Open bookings";
   return (
     <section className="booking-access panel">
@@ -262,7 +262,9 @@ export function BookingPage({
           <a className="link" href={url} target="_blank" rel="noreferrer">
             View page <ArrowUpRight size={15} />
           </a>
-          {w.id !== "lumen" && <CopyValue value={url} label="Booking link" />}
+          {(w.id !== "lumen" || w.slug) && (
+            <CopyValue value={url} label="Booking link" />
+          )}
         </>
       )}
       {w.role === "owner" && w.id !== "lumen" && (

@@ -1231,3 +1231,310 @@
     display: none;
   }
 }
+
+/* Venue identity */
+.identity-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.identity-form fieldset,
+.identity-preview,
+.identity-section {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.identity-form,
+.identity-form fieldset,
+.identity-preview .biz-actions,
+.identity-preview .biz-copy {
+  min-width: 0;
+}
+.identity-preview .biz-copy {
+  flex: 1 1 100px;
+}
+.identity-preview {
+  position: sticky;
+  top: calc(var(--header) + 20px);
+}
+.identity-section {
+  padding: clamp(16px, 2vw, 26px);
+}
+.identity-section h2 {
+  font-size: 1.17rem;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.identity-section p,
+.identity-section label,
+.offer-box,
+.booking-policy,
+.venue-widget p {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.identity-section label:not(.secondary) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.identity-section :is(input, .select, select) {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+.identity-section small,
+.booking-policy,
+.venue-widget p,
+.venue-widget small,
+.sample-stub p {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.identity-upload,
+.brand-tones,
+.venue-mark,
+.ticket-strip,
+.venue-widget a,
+.offer-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.identity-upload {
+  flex-wrap: wrap;
+}
+.identity-upload .secondary {
+  position: relative;
+  cursor: pointer;
+}
+.identity-upload .secondary input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.identity-upload .secondary:focus-within {
+  outline: 2px solid var(--color-accent-mint);
+}
+.brand-tones {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.brand-tones button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  color: var(--ink);
+}
+.brand-tones [aria-pressed="true"] {
+  outline: 1px solid white;
+  outline-offset: 3px;
+}
+.brand-offer {
+  display: grid;
+  grid-template-columns: minmax(86px, 1fr) 74px minmax(136px, 1fr) 34px;
+  gap: 8px;
+  align-items: end;
+}
+.brand-offer input {
+  padding: 9px;
+}
+.brand-offer button {
+  align-self: end;
+  margin-bottom: 4px;
+}
+.venue-mark {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.venue-mark img,
+.venue-mark i {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 7px;
+}
+.venue-mark i {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--color-accent-mint);
+  font-weight: 700;
+  font-size: 1.25rem;
+  font-style: normal;
+}
+.venue-mark strong {
+  min-width: 0;
+}
+.venue-home {
+  max-width: min(23vw, 255px);
+  min-width: 0;
+}
+.venue-home strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.nav-bar:has(.venue-home) {
+  column-gap: clamp(14px, 2.6vw, 40px);
+}
+.brand-sample,
+.venue-widget header {
+  display: grid;
+  gap: 20px;
+  padding: 22px;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--color-accent-mint) 15%, var(--bg-canvas)),
+    var(--bg-canvas)
+  );
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+.brand-sample .primary {
+  justify-self: start;
+  pointer-events: none;
+}
+.brand-sample h2 {
+  font-size: 1.5rem;
+}
+.sample-stub {
+  background: var(--bg-canvas);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sample-stub > div:last-child {
+  padding: 16px;
+}
+.ticket-strip {
+  grid-column: 1/-1;
+  justify-content: space-between;
+  border-bottom: 1px dashed var(--border-subtle);
+  padding: 14px 20px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  width: 100%;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.ticket-strip > span:last-child {
+  font-size: 0.8rem;
+}
+.ticket-strip.look-Classic {
+  color: var(--color-accent-mint);
+}
+.ticket-strip.look-Marquee {
+  color: var(--ink);
+  background: var(--color-accent-mint);
+  font-weight: 600;
+}
+.ticket-strip.look-Marquee i {
+  background: var(--ink);
+  color: var(--color-accent-mint);
+}
+.ticket-Minimal .pass-main img {
+  display: none;
+}
+.ticket-strip.look-Minimal {
+  border-left: 3px solid var(--color-accent-mint);
+  background: var(--bg-elevated);
+}
+.ticket-strip.look-Minimal .venue-mark i {
+  display: none;
+}
+.venue-widget {
+  max-width: 780px;
+  margin: auto;
+  padding: 16px;
+  display: grid;
+  gap: 6px;
+}
+.venue-widget a {
+  justify-content: space-between;
+  padding: 12px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.venue-widget a:hover,
+.venue-widget svg {
+  color: var(--color-accent-mint);
+}
+.venue-widget small {
+  display: block;
+  margin-top: 5px;
+}
+.venue-widget a span {
+  min-width: 0;
+}
+.venue-widget svg {
+  flex: none;
+}
+.offer-input input {
+  min-width: 0;
+  width: 100%;
+}
+.offer-box {
+  margin-block: 12px;
+}
+.offer-box .link {
+  margin-top: 6px;
+}
+.booking-policy {
+  margin-top: 10px;
+}
+@media (max-width: 800px) {
+  .identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .identity-preview {
+    position: static;
+  }
+}
+@media (max-width: 740px) {
+  .venue-home {
+    max-width: calc(100% - 158px);
+  }
+  .venue-home .venue-mark {
+    gap: 6px;
+  }
+  .venue-home :is(i, img) {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 540px),
+  (min-width: 981px) and (max-width: 1330px),
+  (min-width: 801px) and (max-width: 935px) {
+  .brand-offer {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+}
+
+.venue-widget > header {
+  position: static;
+}
+@media (max-width: 800px) {
+  .identity-grid {
+    gap: 18px;
+  }
+  .identity-section {
+    gap: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .brand-offer {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+  .identity-upload .venue-mark {
+    flex-basis: 100%;
+  }
+}

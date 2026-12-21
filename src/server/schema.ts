@@ -1,3 +1,4 @@
+import type { Brand, Offer, Terms } from "../lib/brand";
 import type { Ticket } from "../lib/catalog";
 import type { Listing, Tier } from "../lib/events";
 import type { Pricing } from "../lib/pricing";
@@ -34,6 +35,10 @@ export const companies = sqliteTable(
     id: text().primaryKey(),
     name: text().notNull(),
     city: text().notNull(),
+    brand: text({ mode: "json" }).$type<Brand>(),
+    offers: text({ mode: "json" }).$type<Offer[]>(),
+    slug: text().unique(),
+    revision: integer().notNull().default(0),
     ownerId: text().references(() => users.id),
     published: integer({ mode: "boolean" }).notNull().default(false),
   },
@@ -166,6 +171,7 @@ export const passes = sqliteTable(
     checkedBy: text(),
     cancelledAt: integer(),
     cancelledBy: text(),
+    terms: text({ mode: "json" }).$type<Terms>(),
     snapshot: text({ mode: "json" }).$type<Ticket>(),
   },
   (t) => [

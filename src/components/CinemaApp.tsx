@@ -1,5 +1,7 @@
 "use client";
-import { useState, useEffect, lazy, Suspense } from "react";
+import { Widget } from "./Identity";
+import { tint, venuePath } from "@/lib/brand";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
   QueryClientProvider,
   QueryClient,
@@ -63,9 +65,19 @@ function Shell({ admin, clerk }: Props) {
     [overlay, setOverlay] = useState<
       "search" | "login" | "register" | "tickets" | Film | null
     >(null);
+  const [params] = useState(
+    () =>
+      new URLSearchParams(
+        typeof window === "undefined" ? "" : window.location.search,
+      ),
+  );
+  const widget = !admin && params.get("widget") === "1";
+  const slug = params.get("venue") || undefined;
+  const [mounted, ready] = useState(false);
+  useEffect(() => ready(true), []);
   const { data: session, error } = useQuery({
     queryKey: clerk ? ["session", clerk.sessionId] : ["session"],
-    enabled: clerk?.ready ?? true,
+    enabled: !widget && (clerk?.ready ?? true),
     queryFn: () => api.me.query(),
     refetchInterval: 30000,
   });
@@ -76,12 +88,45 @@ function Shell({ admin, clerk }: Props) {
       : new URLSearchParams(window.location.search).get("company") || undefined,
   );
   const { data: program, error: loadError } = useQuery({
-    queryKey: ["program", companyId],
-    queryFn: () => api.program.query({ companyId }),
+    queryKey: ["program", companyId, slug],
+    queryFn: () => api.program.query({ companyId, slug }),
     retry: false,
     refetchInterval: 30000,
     enabled: !admin,
   });
+  useEffect(() => {
+    if (admin || !program?.company.brand) return;
+    const previous = document.title;
+    document.title =
+      program.company.name + " · " + program.company.city + " | Lumen";
+    return () => {
+      document.title = previous;
+    };
+  }, [
+    admin,
+    program?.company.name,
+    program?.company.city,
+    program?.company.brand,
+  ]);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!program || widget || admin || opened.current) return;
+    opened.current = true;
+    const target = params.get("show");
+    if (!target) return;
+    const selection = program.shows.find((s) => s.id === target);
+    if (selection)
+      setPage({
+        kind: "book",
+        selection,
+        criteria: { film: selection.film ?? filmById(selection.movieId) },
+      });
+    window.history.replaceState(
+      null,
+      "",
+      venuePath(program.company.id, program.company.slug),
+    );
+  }, [program, widget, admin, params]);
   const logout = useMutation({
     mutationFn: async () => {
       if (clerk) await clerk.logout();
@@ -89,7 +134,11 @@ function Shell({ admin, clerk }: Props) {
     },
     onSuccess: () => {
       client.clear();
-      window.location.assign("/");
+      window.location.assign(
+        !admin && program
+          ? venuePath(program.company.id, program.company.slug)
+          : "/",
+      );
     },
   });
   useEffect(() => {
@@ -123,7 +172,7 @@ function Shell({ admin, clerk }: Props) {
         JSON.stringify({
           at: Date.now(),
           admin,
-          companyId,
+          companyId: program?.company.id ?? companyId,
           intent,
           ...(page.kind === "book" && intent === "login"
             ? {
@@ -141,7 +190,7 @@ function Shell({ admin, clerk }: Props) {
     clerk.open(intent === "register");
   }
   useEffect(() => {
-    if (!clerk || admin || !session || !program) return;
+    if (!clerk || admin || widget || !session || !program) return;
     try {
       const data = sessionStorage.getItem(pendingKey);
       if (!data) return;
@@ -156,7 +205,11 @@ function Shell({ admin, clerk }: Props) {
         window.location.replace("/business");
         return;
       }
-      if (user && pending.companyId && pending.companyId !== companyId) {
+      if (
+        user &&
+        pending.companyId &&
+        pending.companyId !== program.company.id
+      ) {
         sessionStorage.setItem(pendingKey, data);
         window.location.replace(
           "/?company=" + encodeURIComponent(pending.companyId),
@@ -202,7 +255,13 @@ function Shell({ admin, clerk }: Props) {
   }
   function loggedIn(u: PublicUser) {
     client.setQueryData(["session"], { ...session, user: u });
-    if (u.role === "admin" && !admin && !companyId && page.kind !== "book") {
+    if (
+      u.role === "admin" &&
+      !admin &&
+      !companyId &&
+      !slug &&
+      page.kind !== "book"
+    ) {
       window.location.assign("/admin");
       return;
     }
@@ -213,9 +272,25 @@ function Shell({ admin, clerk }: Props) {
     navigate({ kind: "shows", criteria: { film, format } });
   }
   const close = () => setOverlay(null);
+  if (widget && mounted)
+    return loadError ? (
+      <p className="empty">This programme is unavailable.</p>
+    ) : program ? (
+      <Widget program={program} />
+    ) : (
+      <Spinner />
+    );
   return (
-    <>
+    <div
+      style={{
+        display: "contents",
+        ...(!admin && program?.company.brand
+          ? tint(program.company.brand)
+          : {}),
+      }}
+    >
       <Header
+        company={program?.company}
         city={program?.company.city}
         user={user}
         active={
@@ -236,15 +311,17 @@ function Shell({ admin, clerk }: Props) {
         onProfile={clerk?.profile}
         onLogout={() => logout.mutate()}
       />
-      {companyId &&
-        companyId !== "lumen" &&
+      {(program?.company.brand?.headline ||
+        (program && program.company.id !== "lumen")) &&
         !admin &&
         page.kind !== "tickets" &&
         program &&
         !loadError && (
           <div className="venue-banner">
-            <span>{program.company.name}</span>
-            <span>{program.company.city} · Independent venue</span>
+            <span>
+              {program.company.brand?.headline || program.company.name}
+            </span>
+            <span>{program.company.city} · Powered by Lumen</span>
           </div>
         )}
       <Notice>{message(error || loadError || logout.error)}</Notice>
@@ -283,7 +360,7 @@ function Shell({ admin, clerk }: Props) {
           ) : (
             <Spinner />
           )
-        ) : companyId &&
+        ) : (companyId || slug) &&
           page.kind !== "tickets" &&
           page.kind !== "confirmed" &&
           (!program || loadError) ? (
@@ -310,9 +387,10 @@ function Shell({ admin, clerk }: Props) {
           />
         ) : page.kind === "tickets" && user && !error ? (
           <MyTickets browse={() => go("movies")} userId={user.id} />
-        ) : page.kind === "book" ? (
+        ) : page.kind === "book" && program ? (
           <Booking
             key={page.selection.id}
+            company={program.company}
             show={page.selection}
             user={user}
             initialSeats={page.restoredSeats}
@@ -387,6 +465,6 @@ function Shell({ admin, clerk }: Props) {
       {overlay && typeof overlay === "object" && (
         <Details film={overlay} close={close} book={book} />
       )}
-    </>
+    </div>
   );
 }

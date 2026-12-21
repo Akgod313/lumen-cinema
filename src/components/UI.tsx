@@ -1,4 +1,8 @@
 "use client";
+
+import type { Program } from "@/lib/api";
+import { Identity } from "./Identity";
+import { venuePath } from "@/lib/brand";
 import { displayContact } from "@/lib/contact";
 import {
   X,
@@ -92,6 +96,7 @@ export function Logo() {
   );
 }
 type HeaderProps = {
+  company?: Program["company"];
   city?: string;
   user: PublicUser | null;
   active: string;
@@ -102,6 +107,7 @@ type HeaderProps = {
   search: () => void;
 };
 export function Header({
+  company,
   city = "Bengaluru",
   user,
   active,
@@ -132,7 +138,13 @@ export function Header({
       className={"site-header" + (active === "admin" ? " admin-header" : "")}
     >
       <div className="wrap nav-bar">
-        <Logo />
+        {company?.brand ? (
+          <a className="venue-home" href={venuePath(company.id, company.slug)}>
+            <Identity name={company.name} brand={company.brand} />
+          </a>
+        ) : (
+          <Logo />
+        )}
         <nav aria-label="Main">
           {(["movies", "cinemas", "tickets"] as const).map((key, i) => (
             <button

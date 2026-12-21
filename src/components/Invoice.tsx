@@ -49,6 +49,12 @@ export function Invoice({
               {t.hall.name}
               {t.category && " · " + t.category} · {when(t.start)}
             </p>
+            {t.terms?.promo && (
+              <p>
+                Includes {money(t.terms.discount ?? 0)} off with {t.terms.promo}
+                . Seat amounts include the discount.
+              </p>
+            )}
             <dl>
               {t.seats.map((seat) => (
                 <div key={seat}>

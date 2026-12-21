@@ -102,6 +102,7 @@ export type TestPayment = {
   amount: number;
 };
 export type Ticket = {
+  terms?: import("./brand").Terms;
   payment?: TestPayment;
   entryCode?: string;
   checkedAt?: number | null;

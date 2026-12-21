@@ -1,3 +1,5 @@
+import { TicketStrip } from "./Identity";
+import { tint } from "@/lib/brand";
 import { Invoice } from "./Invoice";
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -22,7 +24,14 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
         ? "Past show"
         : "Confirmed";
   return (
-    <article className="pass panel">
+    <article
+      className={"pass panel ticket-" + (t.terms?.brand?.look ?? "Default")}
+      style={t.terms?.brand ? tint(t.terms.brand) : undefined}
+    >
+      {t.terms?.brand && (
+        <TicketStrip name={t.venue?.name ?? "Lumen"} brand={t.terms.brand} />
+      )}
+
       <div className="pass-main">
         <img src={artwork(film)} alt="" />
         <div>
@@ -58,6 +67,11 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           <b>{money(cost(t.seatPrices, t.seats))}</b>
         </div>
         <div>
+          {t.terms?.promo && (
+            <small>
+              {t.terms.promo} · Saved {money(t.terms.discount ?? 0)}
+            </small>
+          )}
           <small>Booking ID</small>
           <code>{t.bookingId}</code>
         </div>
@@ -78,7 +92,20 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
               <QrCode size={18} />
               Show entry pass
             </button>
-            {t.start > Date.now() && (
+            {t.terms && t.start > Date.now() && (
+              <small className="muted">
+                {t.terms.until > Date.now()
+                  ? "Cancel before " +
+                    date(t.terms.until) +
+                    " · " +
+                    time(t.terms.until) +
+                    " IST"
+                  : t.terms.until === 0
+                    ? "Final sale"
+                    : "Cancellation window closed"}
+              </small>
+            )}
+            {(t.terms?.until ?? t.start) > Date.now() && (
               <CancelBooking
                 bookingId={t.bookingId}
                 seats={t.seats}
@@ -89,6 +116,12 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
             {open && (
               <Modal title="Entry pass" close={() => show(false)}>
                 <div className="qr-ticket">
+                  {t.terms?.brand && (
+                    <TicketStrip
+                      name={t.venue?.name ?? "Lumen"}
+                      brand={t.terms.brand}
+                    />
+                  )}
                   <h2>{film.title}</h2>
                   <p>
                     {t.venue?.name} · {t.hall.name}

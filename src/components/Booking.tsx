@@ -1,3 +1,5 @@
+import { afterDiscount, deadline, policy } from "@/lib/brand";
+import type { Program } from "@/lib/api";
 import { artwork, categoryPrices } from "@/lib/events";
 import { Select } from "./UI";
 import { cost, priceList, priceRange, type Prices } from "../lib/pricing";
@@ -18,6 +20,7 @@ import { Theatre } from "./theatre/Theatre";
 import { Notice, Spinner } from "./UI";
 type Props = {
   show: Screening;
+  company: Program["company"];
   user: PublicUser | null;
   back: () => void;
   success: (t: Ticket) => void;
@@ -27,6 +30,7 @@ type Props = {
 };
 export default function Booking({
   show,
+  company,
   user,
   back,
   success,
@@ -60,7 +64,30 @@ export default function Booking({
       [quote],
     ),
     prices = categoryPrices(quote?.prices ?? priceList(hall, start), tier);
-  const total = cost(prices, selected);
+  const [code, setCode] = useState("");
+  const promo = useMutation({
+    mutationFn: () =>
+      api.promo.mutate({ companyId: company.id, code: code.trim() }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["program"] }),
+  });
+  const offer = promo.data;
+  const stale = !!offer && offer.revision !== company.revision;
+  const subtotal = cost(prices, selected);
+  const total = offer
+    ? selected.reduce(
+        (value, id) => value + afterDiscount(prices[id], offer.percent),
+        0,
+      )
+    : subtotal;
+  const cutoff = company.brand?.cutoff ?? 0;
+  const [reviewed, setReviewed] = useState(company.revision);
+  const newTerms = company.revision !== reviewed;
+  const reviewing =
+    newTerms ||
+    stale ||
+    promo.isPending ||
+    !!promo.error ||
+    (!offer && !!code.trim());
   const [accepted, setAccepted] = useState<Prices>({});
   const changed = selected.some(
     (id) => accepted[id] !== undefined && accepted[id] !== prices[id],
@@ -80,6 +107,8 @@ export default function Booking({
     if (!mine || !quote) {
       if (lastHold.current) {
         lastHold.current = "";
+        promo.reset();
+        setCode("");
         setNote("Hold ended. Check availability before reserving again.");
       }
       tick(0);
@@ -107,7 +136,11 @@ export default function Booking({
       setNote("");
       book.reset();
       void client.invalidateQueries({ queryKey: ["program"] });
-      if (id) lastHold.current = "";
+      if (id) {
+        lastHold.current = "";
+        promo.reset();
+        setCode("");
+      }
       await refetch();
     },
     onError: () => void refetch(),
@@ -118,6 +151,8 @@ export default function Booking({
       api.book.mutate({
         ...key,
         holdId: mine!.id,
+        revision: company.revision,
+        promo: offer?.code,
         simulation: method ? { method, expected: total, decline } : undefined,
         category: tier?.name,
         seats: selected,
@@ -132,6 +167,7 @@ export default function Booking({
       success(ticket);
     },
     onError: (cause) => {
+      void client.invalidateQueries({ queryKey: ["program"] });
       if (errorCode(cause) === "UNAUTHORIZED") {
         void client.invalidateQueries({ queryKey: ["session"] });
         signIn(selected, tier?.name);
@@ -328,10 +364,108 @@ export default function Booking({
                 </button>
               </div>
             )}
+            {mine && (
+              <div className="offer-box">
+                {offer ? (
+                  <>
+                    <div className="row-label">
+                      <span>Subtotal</span>
+                      <span>{money(subtotal)}</span>
+                    </div>
+                    <div className="row-label">
+                      <span>
+                        {offer.code} · {offer.percent}% off
+                      </span>
+                      <strong>−{money(subtotal - total)}</strong>
+                    </div>
+                    <button
+                      className="link"
+                      disabled={book.isPending}
+                      onClick={() => {
+                        promo.reset();
+                        setCode("");
+                        book.reset();
+                      }}
+                    >
+                      Remove code
+                    </button>
+                  </>
+                ) : (
+                  <div className="offer-input">
+                    <input
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          code.trim() &&
+                          !promo.isPending
+                        ) {
+                          event.preventDefault();
+                          promo.mutate();
+                        }
+                      }}
+                      value={code}
+                      maxLength={24}
+                      autoComplete="off"
+                      aria-label="Promo code"
+                      placeholder="Promo code"
+                      disabled={book.isPending || promo.isPending}
+                      onChange={(e) => {
+                        setCode(e.target.value.toUpperCase());
+                        promo.reset();
+                        book.reset();
+                      }}
+                    />
+                    <button
+                      className="secondary"
+                      disabled={
+                        book.isPending || promo.isPending || !code.trim()
+                      }
+                      onClick={() => promo.mutate()}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                )}
+                {promo.error && (
+                  <Notice>
+                    {message(promo.error)} Clear the code to continue without
+                    it.
+                  </Notice>
+                )}
+                {stale && (
+                  <Notice>
+                    Remove the code and apply it again to check the latest
+                    discount.
+                  </Notice>
+                )}
+              </div>
+            )}
             <div className="row-label">
               <b>Total</b>
               <strong>{money(total)}</strong>
             </div>
+            {company.brand && (
+              <p className="booking-policy">
+                {cutoff !== -1 && deadline(start, cutoff) <= Date.now()
+                  ? "The cancellation window has closed. This booking is final."
+                  : policy(cutoff) + "."}
+              </p>
+            )}
+            {newTerms && (
+              <div className="new-quote">
+                This venue updated its settings. Review the cancellation policy
+                and total.
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setReviewed(company.revision);
+                    book.reset();
+                  }}
+                >
+                  Accept updated terms
+                </button>
+              </div>
+            )}
             {quote?.other && (
               <div className="hold-info">
                 <span>
@@ -389,6 +523,7 @@ export default function Booking({
                     <button
                       className="link"
                       disabled={
+                        reviewing ||
                         !remaining ||
                         book.isPending ||
                         changed ||
@@ -415,6 +550,7 @@ export default function Booking({
               }
               disabled={
                 holding.isPending ||
+                (!!mine && reviewing) ||
                 !!quote?.other ||
                 (!!mine &&
                   (remaining === 0 || selected.join() !== mine.seats.join())) ||

@@ -55,6 +55,15 @@ test("cloud booking sends server-priced seats and reports a whole-group conflict
               name: "Test",
             },
           ]);
+        case "publicCompany":
+          return Response.json([
+            {
+              id: "lumen",
+              name: "Lumen Cinema",
+              city: "Bengaluru",
+              revision: 0,
+            },
+          ]);
         case "rooms":
           return Response.json([hall]);
         case "calendar":
@@ -81,11 +90,13 @@ test("cloud booking sends server-priced seats and reports a whole-group conflict
   );
   assert.deepEqual(operations, [
     "session",
+    "publicCompany",
     "rooms",
     "calendar",
     "counts",
     "rooms",
     "calendar",
+    "publicCompany",
     "book",
   ]);
 });

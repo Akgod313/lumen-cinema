@@ -183,6 +183,7 @@ async function active(db: Store, filter: Filter) {
             amount: testPayments.amount,
           },
           entryCode: personal ? passes.code : sql<null>`null`,
+          terms: passes.terms,
           checkedAt: passes.checkedAt,
           ends: passes.ends,
         })
@@ -222,6 +223,7 @@ async function active(db: Store, filter: Filter) {
     listing,
     payment,
     entryCode,
+    terms,
     checkedAt,
     ends,
   } of rows) {
@@ -241,6 +243,7 @@ async function active(db: Store, filter: Filter) {
         price,
         seats: [],
         seatPrices: {},
+        ...(terms ? { terms } : {}),
         checkedAt,
         ends,
         entryCode:
@@ -290,6 +293,10 @@ export async function cancel(
   if (!ticket) conflict("This booking is unavailable or already cancelled.");
   if (ticket.checkedAt || ticket.start <= Date.now())
     conflict("Checked-in or started bookings cannot be cancelled.");
+  if (!companyId && ticket.terms && ticket.terms.until <= Date.now())
+    conflict(
+      "The venue’s cancellation window has closed. Contact the venue for help.",
+    );
   const snapshot: Ticket = { ...ticket, entryCode: undefined };
   const now = Date.now();
   const [row] = await query(
@@ -307,6 +314,9 @@ export async function cancel(
               ? eq(passes.companyId, companyId)
               : eq(passes.userId, actor),
             gt(passes.start, now),
+            companyId
+              ? undefined
+              : sql`coalesce(json_extract(terms,'$.until'),start)>${now}`,
             isNull(passes.checkedAt),
             isNull(passes.cancelledAt),
           ),

@@ -1,3 +1,4 @@
+import { standard, deadline, afterDiscount, venuePath } from "../src/lib/brand";
 import { showClock, priceList, cost } from "../src/lib/pricing";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -610,6 +611,16 @@ test("invitations grant scoped roles once, and revocation takes effect on the sa
     });
     assert.equal((await member.business.list())[0].role, role);
     await member.admin.overview(scope);
+    await assert.rejects(member.business.readBrand(scope), {
+      code: "FORBIDDEN",
+    });
+    await assert.rejects(
+      member.business.saveBrand({
+        ...scope,
+        settings: { brand: standard, slug: null, offers: [], revision: 0 },
+      }),
+      { code: "FORBIDDEN" },
+    );
     await assert.rejects(member.admin.overview(), { code: "FORBIDDEN" });
     await assert.rejects(member.business.team(scope), { code: "FORBIDDEN" });
     await assert.rejects(
@@ -1060,4 +1071,162 @@ test("concurrent payment retries produce exactly one simulated sale", async (t) 
   assert.equal(rows.length, 1);
   assert.equal(rows[0].method, "Card");
   assert.equal(rows[0].matched, true);
+});
+
+test("only owners can edit branding and public links respect publication and hide codes", async (t) => {
+  const { user, admin, guest, close } = await setup();
+  t.after(close);
+  const { id: companyId } = await user.business.create({
+    name: "Violet Cinema",
+    city: "Mysuru",
+  });
+  const settings = {
+    revision: 0,
+    slug: "violet-cinema",
+    brand: { ...standard, headline: "Welcome", cutoff: 60 },
+    offers: [{ code: "NIGHTS", percent: 20, through: "" }],
+  };
+  await assert.rejects(admin.business.saveBrand({ companyId, settings }), {
+    code: "FORBIDDEN",
+  });
+  await assert.rejects(
+    user.business.saveBrand({
+      companyId,
+      settings: {
+        ...settings,
+        brand: { ...standard, logo: "https://example.com/t.png" },
+      },
+    }),
+    { code: "BAD_REQUEST" },
+  );
+  await assert.rejects(
+    user.business.saveBrand({
+      companyId,
+      settings: {
+        ...settings,
+        offers: [...settings.offers, ...settings.offers],
+      },
+    }),
+    { code: "BAD_REQUEST" },
+  );
+  await user.business.saveBrand({ companyId, settings });
+  assert.equal(
+    (await user.business.readBrand({ companyId })).slug,
+    settings.slug,
+  );
+  await assert.rejects(user.business.saveBrand({ companyId, settings }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(
+    user.business.saveBrand({
+      companyId,
+      settings: { ...settings, revision: 1, slug: "new-name" },
+    }),
+    { code: "CONFLICT" },
+  );
+  await assert.rejects(
+    admin.business.saveBrand({ companyId: "lumen", settings }),
+    { code: "CONFLICT" },
+  );
+  await assert.rejects(guest.program({ slug: settings.slug }), {
+    code: "NOT_FOUND",
+  });
+  await user.admin.add({ companyId, ...workspaceRoom });
+  await user.business.publish({ companyId, published: true });
+  const page = await guest.program({ slug: settings.slug });
+  assert.equal(page.company.id, companyId);
+  assert.deepEqual(page.company, (await guest.program({ companyId })).company);
+  assert.equal(page.company.brand?.headline, "Welcome");
+  assert.ok(!JSON.stringify(page).includes("NIGHTS"));
+  assert.equal((await admin.promo({ companyId, code: "nights" })).percent, 20);
+  await assert.rejects(admin.promo({ companyId: "lumen", code: "NIGHTS" }));
+  await user.business.publish({ companyId, published: false });
+  await assert.rejects(guest.program({ slug: settings.slug }), {
+    code: "NOT_FOUND",
+  });
+  assert.equal(venuePath(companyId, settings.slug), "/?venue=violet-cinema");
+});
+test("saved terms, discounted test receipts and final sale survive settings changes", async (t) => {
+  const { user, admin, key, show, close } = await setup();
+  t.after(close);
+  const companyId = "lumen",
+    scope = { companyId },
+    order = { ...key, seats: ["C1", "C2"] };
+  const old = await user.book({ ...key, seats: ["D1"] });
+  const settings = {
+    brand: { ...standard, cutoff: -1, note: "Meet at gate 2" },
+    revision: 0,
+    slug: null,
+    offers: [
+      { code: "SAVE25", percent: 25, through: "" },
+      { code: "PAST", percent: 50, through: "2000-01-01" },
+    ],
+  };
+  await admin.business.saveBrand({ ...scope, settings });
+  await assert.rejects(user.book(order), { code: "CONFLICT" });
+  await assert.rejects(user.book({ ...order, revision: 1, promo: "PAST" }), {
+    code: "BAD_REQUEST",
+  });
+  const { id: holdId } = await user.hold(order);
+  const expected = afterDiscount(show.hall.price, 25) * 2;
+  const result = await user.book({
+    ...order,
+    holdId,
+    revision: 1,
+    promo: "save25",
+    simulation: { method: "UPI", expected },
+  });
+  assert.equal(result.payment?.amount, expected);
+  assert.equal(result.terms?.discount, show.hall.price * 2 - expected);
+  await admin.business.saveBrand({
+    ...scope,
+    settings: { ...settings, revision: 1, offers: [], brand: standard },
+  });
+  const issued = (await user.tickets()).find(
+    (b) => b.bookingId === result.bookingId,
+  )!;
+  assert.equal(issued.terms?.brand?.note, "Meet at gate 2");
+  assert.equal(issued.terms?.until, 0);
+  await assert.rejects(user.cancel({ bookingId: result.bookingId }), {
+    code: "CONFLICT",
+  });
+  await user.cancel({ bookingId: old.bookingId });
+  await admin.admin.cancel({ bookingId: result.bookingId });
+  const finance = await admin.admin.finance({
+    from: Date.now() - 60000,
+    until: Date.now() + 60000,
+  });
+  assert.equal(finance.length, 2);
+  assert.ok(finance.every((r) => r.amount === expected && r.matched));
+  assert.equal(afterDiscount(275, 10), 248);
+  assert.equal(deadline(key.start, 60), key.start - 3600000);
+});
+test("customer cancellation stops exactly at the agreed cutoff", async (t) => {
+  const { user, admin, guest, close } = await setup();
+  t.after(close);
+  const show = (await guest.program()).shows.at(-1)!;
+  await admin.business.saveBrand({
+    companyId: "lumen",
+    settings: {
+      revision: 0,
+      slug: null,
+      brand: { ...standard, cutoff: 60 },
+      offers: [],
+    },
+  });
+  const seat = await guest.availability({
+    hallId: show.hall.id,
+    start: show.start,
+  });
+  const id = Object.keys(seat.prices).find((k) => !seat.taken.includes(k))!;
+  const ticket = await user.book({
+    hallId: show.hall.id,
+    start: show.start,
+    revision: 1,
+    seats: [id],
+  });
+  t.mock.method(Date, "now", () => show.start - 3600000);
+  await assert.rejects(user.cancel({ bookingId: ticket.bookingId }), {
+    code: "CONFLICT",
+  });
 });
