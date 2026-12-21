@@ -173,6 +173,30 @@ export const passes = sqliteTable(
     index("company_passes").on(t.companyId, t.start),
   ],
 );
+// Only simulated attempts. A pass cancellation also records the effective refund time.
+export const testPayments = sqliteTable(
+  "testPayments",
+  {
+    id: text().primaryKey(),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    bookingId: text()
+      .unique()
+      .references(() => passes.bookingId),
+    holdId: text().notNull(),
+    outcome: text({ enum: ["sale", "decline"] }).notNull(),
+    method: text({ enum: ["UPI", "Card"] }).notNull(),
+    amount: integer().notNull(),
+    at: integer().notNull(),
+    title: text().notNull(),
+    hall: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex("one_attempt_per_outcome").on(t.holdId, t.outcome),
+    index("company_activity").on(t.companyId, t.at),
+  ],
+);
 export const settings = sqliteTable("settings", {
   key: text().primaryKey(),
   value: text().notNull(),

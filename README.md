@@ -10,14 +10,22 @@ Sign in at `/business` and choose **Create company**. The creator owns that work
 - Under **Team**, choose a role and create an invitation code. Share it privately with the intended recipient. The label is a reminder, not an identity check. The first eligible signed-in account to enter the code under **Join a team** receives access. Codes expire after 48 hours. An owner can revoke a pending code or remove an active member.
 - The workspace switcher is available after sign-in. Existing admins own the original Lumen cinema only. Its public page stays open at `/`. The legacy `/admin` route remains available for those admins.
 - New companies start with a blank programme. Times use IST and prices use INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
-- Apply all Supabase migrations in order, through `20261221143000_entry_and_holds.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+- Apply all Supabase migrations in order, through `20261221160000_test_payments.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
 
 ## Reservations and entry
 
 1. Sign in, select up to ten seats and choose **Hold seats**. Each account can have one active hold. It ends after five minutes or at showtime, whichever comes first. Returning to the same show restores the hold. Release it to change seats. A hold reserves inventory and checkout rechecks the price before confirming.
 2. Choose **Confirm booking**. Open **My tickets → Show entry pass** to see one QR and manual code for the entire group. Keep these private. The first successful admission uses the pass for everyone.
 3. Owners and managers open **Check-in** in the correct workspace. Scan with the camera over HTTPS, choose an image or enter the pass code. Camera and image decoding happen on the device. Validation needs an online connection. Check the event, hall, time and seats before choosing **Admit group**. Entry opens one hour before the start and closes at the scheduled end. Admit only after Lumen confirms success.
-4. Before showtime, the purchaser can cancel an unused group in **My tickets**. Owners and managers can do the same under **Seat bookings**. This invalidates the pass, returns all seats and preserves the cancelled ticket in the purchaser's history. There are no partial cancellations, charges or refunds.
+4. Before showtime, the purchaser can cancel an unused group in **My tickets**. Owners and managers can do the same under **Seat bookings**. This invalidates the pass, returns all seats and preserves the cancelled ticket in the purchaser's history. The simulator reverses the full test amount. Partial cancellations are unsupported.
+
+## Test checkout and Finance
+
+- Free demo booking is the default. After holding seats, choose **Test payment · UPI** or **Test payment · Card** to exercise the built-in simulator. No processor or external account is connected. The app never asks for payment credentials.
+- **Simulate decline** records one decline per hold and leaves the seats on hold. **Test pay** confirms only the current server-calculated total. Lumen records the sale and issues the tickets in one transaction. Concurrent retries cannot create a second sale.
+- Open **My tickets → View invoice** to print the itemised test document or save it as PDF. Cancellation of a test sale produces one refund for its original amount, dated at cancellation. The cancelled pass retains the refund timestamp even after resale.
+- Owners and managers can open **Finance** to compare test activity with seat allocations. Date filters use transaction dates in IST, inclusive, up to 366 days. Totals and CSV exports follow the current search and activity filters. Refunds reduce net sales in their own period. Declines contribute zero. The booking value on **Overview** includes free reservations and represents the face value of seats for upcoming shows.
+- This report checks Lumen's internal records only. No external settlement, real charge, money transfer or tax invoice is produced.
 
 ## Movies, events and ticket categories
 
@@ -151,7 +159,7 @@ The T3 implementation uses Next.js, TypeScript, React, tRPC, TanStack Query, Dri
 
 For SQLite installations, Next.js needs a writable persistent volume for the SQLite database and its WAL files. Keep the migrations directory alongside the app. Use a single database shared by all requests. The hosted Worker uses Supabase when configured. With all three cloud settings absent it uses D1. These stores are independent. The optional Worker bundle lives in `dist/server/index.js` after a build. No hosted account is needed to run the Next.js app.
 
-**Before sharing beyond a trusted demo**, register your own account, verify its identity and use the local promotion command for SQLite or the SQL above for Supabase. Set `LUMEN_DEMO=false` on the server and restart to disable both shortcuts and demo sessions. Use HTTPS, add rate limiting and email verification, and review account recovery, data retention and backups before accepting real customer information. Use a fresh database and replace the sample records and artwork for a real venue. The project has no payment processor, refunds, real venue integration or email delivery.
+**Before sharing beyond a trusted demo**, register your own account, verify its identity and use the local promotion command for SQLite or the SQL above for Supabase. Set `LUMEN_DEMO=false` on the server and restart to disable both shortcuts and demo sessions. Use HTTPS, add rate limiting and email verification, and review account recovery, data retention and backups before accepting real customer information. Use a fresh database and replace the sample records and artwork for a real venue. The project has no external payment processor, real refunds, real venue integration or email delivery.
 
 Film art was generated for this demo. Showtimes, venues, ratings, customers and sales are illustrative. Font licences are in `public/fonts`.
 

@@ -96,7 +96,13 @@ export type Show = {
   start: number;
   id: string;
 };
+export type TestPayment = {
+  id: string;
+  method: "UPI" | "Card";
+  amount: number;
+};
 export type Ticket = {
+  payment?: TestPayment;
   entryCode?: string;
   checkedAt?: number | null;
   cancelledAt?: number | null;

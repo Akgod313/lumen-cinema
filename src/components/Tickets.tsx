@@ -1,3 +1,4 @@
+import { Invoice } from "./Invoice";
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { QrCode } from "lucide-react";
@@ -61,6 +62,7 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           <code>{t.bookingId}</code>
         </div>
       </div>
+      {t.payment && <Invoice ticket={t} payment={t.payment} />}
       {t.cancelledAt ? (
         <p className="pass-options muted">
           Cancelled {date(t.cancelledAt)} · {time(t.cancelledAt)} IST

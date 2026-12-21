@@ -1,3 +1,6 @@
+import * as finance from "./finance";
+import { testPayments } from "./schema";
+import { filmById } from "../lib/catalog";
 import * as entry from "./entry";
 import * as business from "./business";
 import { priceList, ruleError, showClock, slots } from "../lib/pricing";
@@ -359,6 +362,7 @@ export const appRouter = t.router({
         version: z.number().int().nonnegative().default(0),
         seats: entry.seatSet,
         holdId: z.string().uuid().optional(),
+        simulation: finance.simulation.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -396,6 +400,30 @@ export const appRouter = t.router({
         bookedAt: Date.now(),
         price: seatPrices[seats[0]],
       };
+      const total = Object.values(seatPrices).reduce((a, b) => a + b, 0);
+      if (
+        input.simulation &&
+        (!input.holdId || input.simulation.expected !== total)
+      )
+        conflict(
+          "Hold the seats and review the latest total before testing payment.",
+        );
+      const attempt: finance.Attempt | undefined = input.simulation
+        ? {
+            companyId: company.id,
+            bookingId: input.simulation.decline ? null : bookingId,
+            holdId: input.holdId!,
+            id: crypto.randomUUID(),
+            outcome: input.simulation.decline ? "decline" : "sale",
+            method: input.simulation.method,
+            amount: total,
+            at: details.bookedAt,
+            title: (film ?? filmById(movieId)).title,
+            hall: hall.name,
+          }
+        : undefined;
+      if (attempt?.outcome === "decline")
+        await finance.decline(ctx, attempt, hall.id, start, seats);
       const unchanged = entry.currentShow(input, movieId),
         available = entry.available(input, seats, ctx.user.id, input.holdId);
       try {
@@ -404,6 +432,7 @@ export const appRouter = t.router({
           "book",
           {
             ...details,
+            attempt,
             holdId: input.holdId,
             performanceId: input.performanceId,
             hallId: hall.id,
@@ -412,8 +441,8 @@ export const appRouter = t.router({
             seatPrices,
             version: input.version,
           },
-          (db) =>
-            db.insert(admissions).values(
+          async (db) => {
+            const insert = db.insert(admissions).values(
               seats.map((seat) => ({
                 ...details,
                 // Abort the entire multi-seat INSERT if management changed the quote since the read.
@@ -422,7 +451,11 @@ export const appRouter = t.router({
                 hallId: hall.id,
                 userId: ctx.user.id,
               })),
-            ),
+            );
+            if (attempt)
+              await db.batch([insert, db.insert(testPayments).values(attempt)]);
+            else await insert;
+          },
         );
       } catch (error) {
         const Cause = error instanceof Error ? String(error.cause) : "";
@@ -447,6 +480,15 @@ export const appRouter = t.router({
       }
       return {
         ...details,
+        ...(attempt
+          ? {
+              payment: {
+                id: attempt.id,
+                method: attempt.method,
+                amount: total,
+              },
+            }
+          : {}),
         film,
         seats,
         hall,
@@ -459,6 +501,11 @@ export const appRouter = t.router({
     .input(entry.bookingKey)
     .mutation(({ ctx, input }) => entry.cancel(ctx, input.bookingId)),
   admin: t.router({
+    finance: admin
+      .input(finance.period)
+      .query(({ ctx, input }) =>
+        finance.finance(ctx, { from: input.from, until: input.until }),
+      ),
     inspectPass: admin
       .input(entry.passKey)
       .mutation(({ ctx, input }) => entry.inspect(ctx, input.code)),

@@ -1,7 +1,15 @@
 import { TRPCError } from "@trpc/server";
 import { and, or, eq, gt, isNull, sql, desc } from "drizzle-orm";
 import { z } from "zod";
-import { holds, passes, admissions, halls, companies, events } from "./schema";
+import {
+  holds,
+  passes,
+  testPayments,
+  admissions,
+  halls,
+  companies,
+  events,
+} from "./schema";
 import { type Store, query } from "./supabase";
 import type { MemberContext } from "./business";
 import { allSeats, bySeat, type Show, type Ticket } from "../lib/catalog";
@@ -169,12 +177,21 @@ async function active(db: Store, filter: Filter) {
           listing: events.details,
           hall: halls,
           venue: { name: companies.name, city: companies.city },
+          payment: {
+            id: testPayments.id,
+            method: testPayments.method,
+            amount: testPayments.amount,
+          },
           entryCode: personal ? passes.code : sql<null>`null`,
           checkedAt: passes.checkedAt,
           ends: passes.ends,
         })
         .from(admissions)
         .innerJoin(passes, eq(passes.bookingId, admissions.bookingId))
+        .leftJoin(
+          testPayments,
+          eq(testPayments.bookingId, admissions.bookingId),
+        )
         .innerJoin(halls, eq(admissions.hallId, halls.id))
         .innerJoin(companies, eq(companies.id, halls.companyId))
         .leftJoin(
@@ -203,6 +220,7 @@ async function active(db: Store, filter: Filter) {
     hall,
     venue,
     listing,
+    payment,
     entryCode,
     checkedAt,
     ends,
@@ -212,6 +230,7 @@ async function active(db: Store, filter: Filter) {
     if (!grouped.has(bookingId))
       grouped.set(bookingId, {
         venue,
+        ...(payment ? { payment } : {}),
         film: listing ? asFilm(movieId, listing) : undefined,
         category,
         hall,

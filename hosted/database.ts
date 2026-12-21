@@ -26,7 +26,7 @@ export async function hostedDB(binding: Binding) {
       return { rows: method === "get" ? rows[0] : rows };
     },
     async (batch) => {
-      // Only the idempotent seed writes use a batch. Reservations use one INSERT.
+      // Batches keep test payments atomic with their admissions and support seed writes.
       if (batch.some((q) => q.method !== "run"))
         throw new Error("Only batched writes are supported");
       await binding.batch(batch.map((q) => prepare(q.sql, q.params)));

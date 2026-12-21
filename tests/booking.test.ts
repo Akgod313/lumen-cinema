@@ -629,6 +629,10 @@ test("invitations grant scoped roles once, and revocation takes effect on the sa
         member.admin.cancel({ ...scope, bookingId: "booking" }),
         { code: "FORBIDDEN" },
       );
+      await assert.rejects(
+        member.admin.finance({ ...scope, from: 1, until: 1000 }),
+        { code: "FORBIDDEN" },
+      );
       await assert.rejects(member.admin.add({ ...scope, ...workspaceRoom }), {
         code: "FORBIDDEN",
       });
@@ -962,4 +966,98 @@ test("an unused pass expires when the show ends", async (t) => {
   });
   await assert.rejects(user.cancel({ bookingId }), { code: "CONFLICT" });
   assert.equal((await user.tickets())[0].entryCode, undefined);
+});
+
+test("test checkout requires an exact held quote, tracks a decline and refunds once", async (t) => {
+  const { user, guest, admin, key, show, close } = await setup();
+  t.after(close);
+  const order = { ...key, seats: ["A1", "A2"] },
+    range = { from: Date.now() - 60000, until: Date.now() + 60000 };
+  const expected = show.hall.price * 2,
+    simulation = { method: "UPI" as const, expected };
+  await assert.rejects(user.book({ ...order, simulation }), {
+    code: "CONFLICT",
+  });
+  const { id: holdId } = await user.hold(order);
+  await assert.rejects(
+    user.book({ ...order, holdId, simulation: { ...simulation, expected: 1 } }),
+    { code: "CONFLICT" },
+  );
+  await assert.rejects(
+    admin.book({
+      ...order,
+      holdId,
+      simulation: { ...simulation, decline: true },
+    }),
+    { code: "CONFLICT" },
+  );
+  assert.deepEqual(await admin.admin.finance(range), []);
+  await assert.rejects(
+    user.book({
+      ...order,
+      holdId,
+      simulation: { ...simulation, decline: true },
+    }),
+    /declined/,
+  );
+  assert.deepEqual(await user.tickets(), []);
+  assert.equal((await user.availability(key)).mine?.id, holdId);
+  const sale = await user.book({ ...order, holdId, simulation });
+  assert.equal(sale.payment?.amount, expected);
+  assert.deepEqual((await user.tickets())[0].payment, sale.payment);
+  await assert.rejects(user.book({ ...order, holdId, simulation }), {
+    code: "CONFLICT",
+  });
+  const rows = await admin.admin.finance(range);
+  assert.equal(rows.length, 2);
+  assert.equal(
+    rows.filter((r) => r.outcome === "sale")[0].bookingId,
+    sale.bookingId,
+  );
+  assert.ok(
+    rows.every((r) => r.matched && !("holdId" in r) && !("userId" in r)),
+  );
+  await assert.rejects(guest.admin.finance(range), { code: "UNAUTHORIZED" });
+  await assert.rejects(user.admin.finance(range), { code: "FORBIDDEN" });
+  const company = await admin.business.create({
+    name: "Other",
+    city: "Chennai",
+  });
+  assert.deepEqual(
+    await admin.admin.finance({ ...range, companyId: company.id }),
+    [],
+  );
+  const later = Date.now() + 100;
+  t.mock.method(Date, "now", () => later);
+  await admin.admin.cancel({ bookingId: sale.bookingId });
+  await assert.rejects(user.cancel({ bookingId: sale.bookingId }));
+  assert.deepEqual((await user.tickets())[0].payment, sale.payment);
+  const refunds = await admin.admin.finance({ ...range, from: later });
+  assert.equal(refunds.length, 1);
+  assert.equal(refunds[0].outcome, "refund");
+  assert.equal(refunds[0].amount, expected);
+  assert.ok((await admin.admin.finance(range)).every((r) => r.matched));
+  await user.book(order);
+  assert.equal((await admin.admin.finance(range)).length, 3);
+});
+test("concurrent payment retries produce exactly one simulated sale", async (t) => {
+  const { user, admin, key, show, close } = await setup();
+  t.after(close);
+  const order = { ...key, seats: ["B2"] };
+  const { id: holdId } = await user.hold(order);
+  const pay = () =>
+    user.book({
+      ...order,
+      holdId,
+      simulation: { method: "Card", expected: show.hall.price },
+    });
+  const results = await Promise.allSettled([pay(), pay()]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const rows = await admin.admin.finance({
+    from: Date.now() - 60000,
+    until: Date.now() + 60000,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].method, "Card");
+  assert.equal(rows[0].matched, true);
 });

@@ -112,11 +112,13 @@ export default function Booking({
     },
     onError: () => void refetch(),
   });
+  const [method, selectMethod] = useState<"UPI" | "Card" | "">("");
   const book = useMutation({
-    mutationFn: () =>
+    mutationFn: (decline: boolean) =>
       api.book.mutate({
         ...key,
         holdId: mine!.id,
+        simulation: method ? { method, expected: total, decline } : undefined,
         category: tier?.name,
         seats: selected,
         version: quote!.version,
@@ -363,13 +365,51 @@ export default function Booking({
                 </button>
               </div>
             )}
+            {mine && (
+              <div className="test-method">
+                <label className="tier-choice">
+                  Checkout
+                  <Select
+                    value={method}
+                    disabled={book.isPending}
+                    onChange={(e) => {
+                      selectMethod(e.target.value as typeof method);
+                      book.reset();
+                      setNote("");
+                    }}
+                  >
+                    <option value="">Free demo booking</option>
+                    <option value="UPI">Test payment · UPI</option>
+                    <option value="Card">Test payment · Card</option>
+                  </Select>
+                </label>
+                {method && (
+                  <p>
+                    Simulator only. No money moves.{" "}
+                    <button
+                      className="link"
+                      disabled={
+                        !remaining ||
+                        book.isPending ||
+                        changed ||
+                        !!error ||
+                        holding.isPending
+                      }
+                      onClick={() => book.mutate(true)}
+                    >
+                      Simulate decline
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
             <Notice>{note || message(holding.error || book.error)}</Notice>
             <button
               className="primary"
               onClick={() =>
                 user
                   ? mine
-                    ? book.mutate()
+                    ? book.mutate(false)
                     : holding.mutate(null)
                   : signIn(selected, tier?.name)
               }
@@ -389,16 +429,20 @@ export default function Booking({
               {holding.isPending
                 ? "Updating…"
                 : book.isPending
-                  ? "Booking…"
+                  ? "Processing…"
                   : !user
                     ? "Sign in to book"
                     : mine
-                      ? "Confirm booking"
+                      ? method
+                        ? "Test pay " + money(total)
+                        : "Confirm booking"
                       : "Hold seats"}
             </button>
             <small>
               {mine
-                ? "Demo booking · No payment required"
+                ? method
+                  ? "Includes a sample invoice and simulated refund on cancellation."
+                  : "Demo booking · No payment required"
                 : "Hold for up to 5 minutes, then confirm. No payment required."}
             </small>
           </div>

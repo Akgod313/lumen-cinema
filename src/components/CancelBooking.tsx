@@ -29,6 +29,7 @@ export function CancelBooking({
         predicate: (q) =>
           [
             "tickets",
+            "finance",
             "breakdown",
             "overview",
             "availability",
@@ -68,7 +69,8 @@ export function CancelBooking({
             </div>
             <p>
               This releases every seat listed above and invalidates the entry
-              pass. It cannot be undone. No payment was taken.
+              pass. Any test payment will be refunded in full in the simulator.
+              This cannot be undone. No real money moves.
             </p>
             <Notice>{message(cancel.error)}</Notice>
             <button

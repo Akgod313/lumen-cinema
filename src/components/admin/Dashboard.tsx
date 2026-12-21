@@ -1,3 +1,5 @@
+import { Finance } from "./Finance";
+import { Wallet } from "lucide-react";
 import { CheckIn } from "./CheckIn";
 import { ScanLine } from "lucide-react";
 import { CancelBooking } from "../CancelBooking";
@@ -38,6 +40,7 @@ const tabs = [
   "Cinema halls",
   "Events",
   "Check-in",
+  "Finance",
   "Team",
 ] as const;
 export default function Dashboard() {
@@ -86,6 +89,7 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
             Building2,
             CalendarDays,
             ScanLine,
+            Wallet,
             UserPlus,
           ][i];
           return (
@@ -111,7 +115,9 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
       )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Check-in" ? (
+        tab === "Finance" ? (
+          <Finance companyId={companyId} />
+        ) : tab === "Check-in" ? (
           <CheckIn companyId={companyId} />
         ) : tab === "Events" ? (
           <Programme
@@ -200,7 +206,7 @@ function Overview({
   const { overall, halls, movies, days, seats } = programmeMetrics(data);
   const cards = [
     {
-      label: "Total revenue",
+      label: "Booking value",
       value: money(overall.revenue),
       icon: IndianRupee,
     },
@@ -282,7 +288,7 @@ function Overview({
           })}
         </section>
         <section className="panel">
-          <h3>Revenue by show date</h3>
+          <h3>Booking value by show date</h3>
           <p className="hint">Total value of confirmed tickets</p>
           <div className="vbars">
             <div className="chart-grid" aria-hidden="true">
@@ -320,7 +326,7 @@ function Overview({
                 <th>Bookings</th>
                 <th>Seats sold</th>
                 <th>Occupancy</th>
-                <th>Revenue</th>
+                <th>Booking value</th>
               </tr>
             </thead>
             <tbody>
