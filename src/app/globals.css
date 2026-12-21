@@ -896,8 +896,14 @@ body:has(dialog[open]) {
 .member-page .logo {
   align-self: end;
 }
-.member-page .link {
+.member-page .member-help {
   align-self: start;
+  text-align: center;
+  width: min(390px, 100%);
+  font-size: 0.875rem;
+}
+.member-help p {
+  margin-bottom: 14px;
 }
 
 /* Venues, showtimes and tickets */
@@ -1206,7 +1212,7 @@ body:has(dialog[open]) {
     display: none;
   }
   .member-page .logo,
-  .member-page .link {
+  .member-page .member-help {
     align-self: center;
   }
   .end-credits {

@@ -10,14 +10,17 @@ export default function SignUpPage() {
     <main className="member-page">
       <Logo />
       <Suspense fallback={<Spinner />}>
-        <SignUp
-          initialValues={{ phoneNumber: "+91" }}
-          fallbackRedirectUrl="/"
-        />
+        <SignUp fallbackRedirectUrl="/" />
       </Suspense>
-      <a href="/" className="link">
-        Back to movies
-      </a>
+      <div className="member-help">
+        <p className="muted">
+          For Indian numbers, select India (+91). If SMS is unavailable, use
+          Google or email.
+        </p>
+        <a href="/" className="link">
+          Back to movies
+        </a>
+      </div>
     </main>
   );
 }
