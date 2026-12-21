@@ -51,7 +51,7 @@ export function Showtimes({
           <p className="muted">
             {film
               ? `English · ${film.certificate} · ${film.duration} · ${film.genre.join(", ")}`
-              : `Bengaluru · ${room?.format} · ${capacity(room!)} seats`}
+              : `${program.company.city} · ${room?.format} · ${capacity(room!)} seats`}
           </p>
         </div>
       </div>
@@ -147,7 +147,7 @@ export function Cinemas({
     <main className="wrap page">
       <div className="eyebrow">
         <MapPin size={15} />
-        Bengaluru
+        {program.company.city}
       </div>
       <h1>Our cinemas</h1>
 

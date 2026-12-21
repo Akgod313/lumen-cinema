@@ -45,7 +45,13 @@ async function readPlan(file: File): Promise<Source> {
   }
 }
 
-export function ImportHall({ close }: { close: () => void }) {
+export function ImportHall({
+  close,
+  companyId,
+}: {
+  companyId: string;
+  close: () => void;
+}) {
   const [source, setSource] = useState<Source>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -89,6 +95,7 @@ export function ImportHall({ close }: { close: () => void }) {
   const create = useMutation({
     mutationFn: () =>
       api.admin.add.mutate({
+        companyId,
         name,
         format,
         price: Number(price),

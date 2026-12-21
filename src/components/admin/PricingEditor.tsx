@@ -39,10 +39,12 @@ function validPrice(value: number) {
 const blank: Rate = { target: "*", day: "*", time: "*", price: 0 };
 
 export function PricingEditor({
+  companyId,
   hall,
   shows,
   close,
 }: {
+  companyId: string;
   hall: Hall;
   shows: Show[];
   close: () => void;
@@ -75,7 +77,13 @@ export function PricingEditor({
     editing !== null || draft.price !== 0 || rateKey(draft) !== rateKey(blank);
   const save = useMutation({
     mutationFn: () =>
-      api.admin.setPricing.mutate({ id: hall.id, price: base, version, rules }),
+      api.admin.setPricing.mutate({
+        companyId,
+        id: hall.id,
+        price: base,
+        version,
+        rules,
+      }),
     onSettled: async (_, error) => {
       await Promise.all(
         ["overview", "program", "availability"].map((key) =>

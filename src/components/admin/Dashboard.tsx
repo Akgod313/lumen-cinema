@@ -1,7 +1,12 @@
+import { WorkspaceHome, BookingPage, Team, type Workspace } from "./Workspace";
 import { displayContact } from "@/lib/contact";
 import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQuery,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   BarChart3,
   Armchair,
@@ -10,6 +15,7 @@ import {
   UsersRound,
   Search,
   Building2,
+  UserPlus,
 } from "lucide-react";
 import { api, message } from "@/lib/api";
 import { date, time, filmById, money, bySeat } from "@/lib/catalog";
@@ -21,21 +27,48 @@ import {
   occupancy,
   type OverviewData as Data,
 } from "./metrics";
-const tabs = ["Overview", "Seat bookings", "Cinema halls"] as const;
+const tabs = ["Overview", "Seat bookings", "Cinema halls", "Team"] as const;
 export default function Dashboard() {
+  // Keep business reports isolated when the active account changes in another tab.
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <WorkspaceHome>
+        {(w) => <DashboardView key={w.id + w.role} workspace={w} />}
+      </WorkspaceHome>
+    </QueryClientProvider>
+  );
+}
+function DashboardView({ workspace: w }: { workspace: Workspace }) {
+  const companyId = w.id,
+    canManage = w.role !== "analyst";
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [selection, inspect] = useState({ hall: "", movie: "" });
   const { data, error } = useQuery({
-    queryKey: ["overview"],
-    queryFn: () => api.admin.overview.query(),
+    queryKey: ["overview", companyId],
+    queryFn: () => api.admin.overview.query({ companyId }),
+    retry: false,
     refetchInterval: 10000,
   });
   return (
-    <main className="wrap page dashboard">
+    <>
       <aside className="tabs" aria-label="Administration">
-        <span className="eyebrow">Administration</span>
+        <span className="eyebrow">Lumen Business</span>
+        <div className="biz-identity">
+          <b>{w.name}</b>
+          <span className="hint">
+            {w.city} · {w.role}
+          </span>
+        </div>
         {tabs.map((t, i) => {
-          const Icon = [BarChart3, Ticket, Building2][i];
+          if (
+            (!canManage && t !== "Overview") ||
+            (t === "Team" && w.role !== "owner")
+          )
+            return null;
+          const Icon = [BarChart3, Ticket, Building2, UserPlus][i];
           return (
             <button
               key={t}
@@ -51,13 +84,42 @@ export default function Dashboard() {
           );
         })}
       </aside>
+      {data && !error && (
+        <BookingPage workspace={w} hasHalls={!!data.rooms.length} />
+      )}
       {tab !== "Cinema halls" && (
-        <h1>{tab === "Overview" ? "Cinema dashboard" : tab}</h1>
+        <h1>{tab === "Overview" ? "Overview" : tab}</h1>
       )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Overview" ? (
+        tab === "Team" ? (
+          <Team workspace={w} />
+        ) : tab === "Overview" && !data.rooms.length ? (
+          <section className="biz-empty panel">
+            <Building2 size={34} />
+            <h2>
+              {canManage
+                ? "Add your first cinema hall"
+                : "Waiting for the first hall"}
+            </h2>
+            <p className="muted">
+              Your workspace is private.{" "}
+              {canManage
+                ? "Start with regular rows or import a seating plan. Review prices before opening bookings."
+                : "Reports will appear once a manager sets up the venue."}
+            </p>
+            {canManage && (
+              <button
+                className="primary"
+                onClick={() => setTab("Cinema halls")}
+              >
+                Set up halls
+              </button>
+            )}
+          </section>
+        ) : tab === "Overview" ? (
           <Overview
+            canManage={canManage}
             data={data}
             inspect={(hall, movie = "") => {
               inspect({ hall, movie });
@@ -67,24 +129,26 @@ export default function Dashboard() {
           />
         ) : tab === "Seat bookings" ? (
           data.rooms.length ? (
-            <Breakdown data={data} initial={selection} />
+            <Breakdown companyId={companyId} data={data} initial={selection} />
           ) : (
             <p className="empty">Add a cinema hall to view its bookings.</p>
           )
         ) : (
-          <HallManager data={data} />
+          <HallManager companyId={companyId} data={data} />
         )
       ) : (
         <Spinner />
       )}
-    </main>
+    </>
   );
 }
 function Overview({
+  canManage,
   data,
   inspect,
 }: {
   data: Data;
+  canManage: boolean;
   inspect: (hall: string, movie?: string) => void;
 }) {
   const { upcoming, rooms } = data;
@@ -155,11 +219,18 @@ function Overview({
       <div className="charts">
         <section className="panel">
           <h3>Occupancy by hall</h3>
-          <p className="hint">Select a hall to inspect its bookings.</p>
+          {canManage && (
+            <p className="hint">Select a hall to inspect its bookings.</p>
+          )}
           {rooms.map((h) => {
             const rate = occupancy(halls.get(h.id)!);
             return (
-              <button className="hbar" key={h.id} onClick={() => inspect(h.id)}>
+              <button
+                disabled={!canManage}
+                className="hbar"
+                key={h.id}
+                onClick={() => inspect(h.id)}
+              >
                 <span>
                   {h.name}
                   <b>{rate}%</b>
@@ -197,7 +268,9 @@ function Overview({
       <section className="panel table-panel">
         <div className="table-heading">
           <h3>Movie performance</h3>
-          <p className="muted">Select a movie to inspect its bookings.</p>
+          {canManage && (
+            <p className="muted">Select a movie to inspect its bookings.</p>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="movie-performance">
@@ -215,7 +288,11 @@ function Overview({
               {movies.map(([id, stats]) => (
                 <tr key={id}>
                   <td>
-                    <button className="link" onClick={() => inspect("", id)}>
+                    <button
+                      disabled={!canManage}
+                      className="link"
+                      onClick={() => inspect("", id)}
+                    >
                       {filmById(id).title}
                     </button>
                   </td>
@@ -236,10 +313,12 @@ function Overview({
   );
 }
 function Breakdown({
+  companyId,
   data,
   initial,
 }: {
   data: Data;
+  companyId: string;
   initial: { hall: string; movie: string };
 }) {
   const [filter, change] = useState(""),
@@ -263,10 +342,14 @@ function Breakdown({
   const shows = matches.filter((s) => dayLabel(s.start) === selectedDay);
   const active = shows.find((s) => s.start === start) ?? shows[0];
   const { data: rows, error } = useQuery({
-    queryKey: ["breakdown", room.id, active?.start],
+    queryKey: ["breakdown", companyId, room.id, active?.start],
     enabled: !!active,
     queryFn: () =>
-      api.admin.breakdown.query({ hallId: room.id, start: active.start }),
+      api.admin.breakdown.query({
+        companyId,
+        hallId: room.id,
+        start: active.start,
+      }),
     refetchInterval: 5000,
   });
   const bookingCount = new Set(rows?.map((r) => r.bookingId)).size;
@@ -354,7 +437,11 @@ function Breakdown({
             <Search size={16} />
             <input
               type="search"
-              placeholder="Seat, name, contact or booking ID"
+              placeholder={
+                companyId === "lumen"
+                  ? "Seat, name, contact or booking ID"
+                  : "Seat or booking ID"
+              }
               value={filter}
               onChange={(e) => change(e.target.value)}
             />
@@ -379,8 +466,12 @@ function Breakdown({
               <thead>
                 <tr>
                   <th>Seat ID</th>
-                  <th>User</th>
-                  <th>Contact</th>
+                  {companyId === "lumen" && (
+                    <>
+                      <th>User</th>
+                      <th>Contact</th>
+                    </>
+                  )}
                   <th>Showtime (IST)</th>
                   <th>Booking ID</th>
                   <th>Booked at (IST)</th>
@@ -394,8 +485,12 @@ function Breakdown({
                     <td>
                       <b className="seat-code">{r.seat}</b>
                     </td>
-                    <td>{r.name}</td>
-                    <td>{displayContact(r.email)}</td>
+                    {companyId === "lumen" && (
+                      <>
+                        <td>{r.name}</td>
+                        <td>{displayContact(r.email)}</td>
+                      </>
+                    )}
                     <td>
                       {date(active.start, { day: "numeric", month: "short" })} ·{" "}
                       {time(active.start)}

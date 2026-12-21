@@ -69,9 +69,15 @@ function Shell({ admin, clerk }: Props) {
     refetchInterval: 30000,
   });
   const user = session?.user || null;
+  const [companyId] = useState(() =>
+    typeof window === "undefined"
+      ? undefined
+      : new URLSearchParams(window.location.search).get("company") || undefined,
+  );
   const { data: program, error: loadError } = useQuery({
-    queryKey: ["program"],
-    queryFn: () => api.program.query(),
+    queryKey: ["program", companyId],
+    queryFn: () => api.program.query({ companyId }),
+    retry: false,
     refetchInterval: 30000,
     enabled: !admin,
   });
@@ -86,8 +92,6 @@ function Shell({ admin, clerk }: Props) {
     },
   });
   useEffect(() => {
-    if (admin && session && session.user?.role !== "admin")
-      window.location.replace("/");
     if (
       !admin &&
       session &&
@@ -103,7 +107,8 @@ function Shell({ admin, clerk }: Props) {
     if (key === "register") login("register");
     if (key === "search") setOverlay("search");
     if (key === "tickets") setPage({ kind: "tickets" });
-    if (key) window.history.replaceState(null, "", "/");
+    if (key)
+      window.history.replaceState(null, "", "/" + window.location.search);
   }, [admin]);
   function login(
     intent: "login" | "tickets" | "register",
@@ -115,6 +120,8 @@ function Shell({ admin, clerk }: Props) {
         pendingKey,
         JSON.stringify({
           at: Date.now(),
+          admin,
+          companyId,
           intent,
           ...(page.kind === "book" && intent === "login"
             ? { show: page.selection.id, seats }
@@ -138,6 +145,17 @@ function Shell({ admin, clerk }: Props) {
         Date.now() - pending.at > 15 * 60 * 1000
       )
         return;
+      if (user && pending.admin) {
+        window.location.replace("/business");
+        return;
+      }
+      if (user && pending.companyId && pending.companyId !== companyId) {
+        sessionStorage.setItem(pendingKey, data);
+        window.location.replace(
+          "/?company=" + encodeURIComponent(pending.companyId),
+        );
+        return;
+      }
       if (pending.intent === "tickets" && user) setPage({ kind: "tickets" });
       const show = program.shows.find((s) => s.id === pending.show);
       if (show && Array.isArray(pending.seats)) {
@@ -154,7 +172,7 @@ function Shell({ admin, clerk }: Props) {
     } catch {
       /* Ignore invalid or unavailable browser storage. */
     }
-  }, [admin, clerk, session, program, user]);
+  }, [admin, clerk, session, program, user, companyId]);
   const navigate = (p: Page) => {
     setOverlay(null);
     setPage(p);
@@ -173,7 +191,7 @@ function Shell({ admin, clerk }: Props) {
   }
   function loggedIn(u: PublicUser) {
     client.setQueryData(["session"], { ...session, user: u });
-    if (u.role === "admin") {
+    if (u.role === "admin" && !admin && !companyId && page.kind !== "book") {
       window.location.assign("/admin");
       return;
     }
@@ -187,6 +205,7 @@ function Shell({ admin, clerk }: Props) {
   return (
     <>
       <Header
+        city={program?.company.city}
         user={user}
         active={
           admin
@@ -206,6 +225,17 @@ function Shell({ admin, clerk }: Props) {
         onProfile={clerk?.profile}
         onLogout={() => logout.mutate()}
       />
+      {companyId &&
+        companyId !== "lumen" &&
+        !admin &&
+        page.kind !== "tickets" &&
+        program &&
+        !loadError && (
+          <div className="venue-banner">
+            <span>{program.company.name}</span>
+            <span>{program.company.city} · Independent cinema</span>
+          </div>
+        )}
       <Notice>{message(error || loadError || logout.error)}</Notice>
       {error && clerk?.sessionId && (
         <button className="link m-4" onClick={() => logout.mutate()}>
@@ -214,8 +244,44 @@ function Shell({ admin, clerk }: Props) {
       )}
       <Suspense fallback={<Spinner />}>
         {admin ? (
-          error ? null : user?.role === "admin" ? (
-            <Dashboard />
+          error ? null : user ? (
+            <Dashboard key={user.id} />
+          ) : session ? (
+            <main className="wrap page">
+              <section className="biz-welcome">
+                <span className="eyebrow">Lumen Business</span>
+                <h1>Run your cinema with Lumen</h1>
+                <p className="muted">
+                  Create a private workspace, set up your halls and manage
+                  bookings with your team.
+                </p>
+                <div className="biz-actions">
+                  <button className="primary" onClick={() => login("register")}>
+                    Create account
+                  </button>
+                  <button className="secondary" onClick={() => login("login")}>
+                    Sign in
+                  </button>
+                </div>
+                <p className="hint">
+                  Have an invitation? Sign in or create an account, then choose
+                  Join a team.
+                </p>
+              </section>
+            </main>
+          ) : (
+            <Spinner />
+          )
+        ) : companyId &&
+          page.kind !== "tickets" &&
+          page.kind !== "confirmed" &&
+          (!program || loadError) ? (
+          loadError ? (
+            <main className="wrap page">
+              <a className="link" href="/">
+                Return to Lumen
+              </a>
+            </main>
           ) : (
             <Spinner />
           )
@@ -277,8 +343,9 @@ function Shell({ admin, clerk }: Props) {
       {!admin && page.kind !== "book" && (
         <footer className="wrap end-credits">
           <Logo />
-          <span>Bengaluru · All showtimes in IST</span>
+          <span>{program?.company.city} · All showtimes in IST</span>
           <div>
+            <a href="/business">Lumen Business</a>
             <button onClick={() => go("cinemas")}>Cinemas</button>
             <button onClick={() => go("tickets")}>My tickets</button>
             {!user && (

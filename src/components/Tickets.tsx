@@ -15,6 +15,11 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
             {t.start > Date.now() ? "Confirmed" : "Past show"}
           </span>
           <h2>{film.title}</h2>
+          {t.venue && (
+            <p className="break-words">
+              {t.venue.name} · {t.venue.city}
+            </p>
+          )}
           <p className="mono">
             {date(t.start)} · {time(t.start)} IST
           </p>

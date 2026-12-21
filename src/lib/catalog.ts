@@ -72,6 +72,7 @@ export const featured = ["interstellar", "dune", "batman"].map(filmById);
 export const formats = ["IMAX", "Dolby Atmos", "2D"] as const;
 export type Show = { hall: Hall; movieId: string; start: number; id: string };
 export type Ticket = {
+  venue?: { name: string; city: string };
   bookingId: string;
   bookedAt: number;
   movieId: string;

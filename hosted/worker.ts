@@ -39,7 +39,8 @@ export default {
       );
       if (user?.role !== "admin")
         return Response.redirect(new URL("/", url), 302);
-    } else if (path !== "/") return new Response("Not found", { status: 404 });
+    } else if (path !== "/" && path !== "/business")
+      return new Response("Not found", { status: 404 });
     return new Response(html, {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

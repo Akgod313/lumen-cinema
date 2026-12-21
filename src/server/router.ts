@@ -1,14 +1,21 @@
+import * as business from "./business";
 import { priceList, ruleError } from "../lib/pricing";
 import { planError } from "../lib/seatPlan";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq, desc, sql, asc } from "drizzle-orm";
 import { z } from "zod";
 import { type Store, query, BookingConflict } from "./supabase";
-import { admissions, halls, users, type PublicUser } from "./schema";
+import { admissions, companies, halls, users, type PublicUser } from "./schema";
 import { getUser, issue, revoke, checkPassword, passwordHash } from "./auth";
 import { schedule } from "./schedule";
 import { formats, allSeats, bySeat, type Ticket } from "../lib/catalog";
 
+const legacyCompany = {
+  id: "lumen",
+  name: "Lumen Cinema",
+  city: "Bengaluru",
+  published: true,
+};
 export async function createContext(
   db: Store,
   token: string | undefined,
@@ -51,13 +58,14 @@ const auth = t.procedure.use(({ ctx, next }) => {
     });
   return next({ ctx: { user: ctx.user } });
 });
-const admin = auth.use(({ ctx, next }) => {
-  if (ctx.user.role !== "admin")
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "Administrator access required.",
-    });
-  return next();
+const companyId = z.union([z.literal("lumen"), z.string().uuid()]);
+const scope = z.object({ companyId: companyId.optional() });
+const changeScope = z.object({ companyId });
+const admin = auth.input(scope).use(async ({ ctx, input, next }) => {
+  const id = input.companyId ?? "lumen";
+  if (!input.companyId && ctx.user.role !== "admin") business.forbidden();
+  await business.access(ctx, id, "manager");
+  return next({ ctx: { companyId: id } });
 });
 const passwordAuth = t.procedure.use(({ ctx, next }) => {
   if (ctx.clerk)
@@ -104,7 +112,15 @@ function conflict(message: string): never {
 }
 async function activeShow(db: Store, input: z.infer<typeof showKey>) {
   const rooms = await query(db, "rooms", { id: input.hallId }, (db) =>
-    db.select().from(halls).where(eq(halls.id, input.hallId)),
+    db
+      .select()
+      .from(halls)
+      .where(
+        and(
+          eq(halls.id, input.hallId),
+          sql`exists(select 1 from companies c where c.id=halls.companyId and c.published=1)`,
+        ),
+      ),
   );
   const show = schedule(rooms).find((s) => s.start === input.start);
   if (!show)
@@ -183,12 +199,52 @@ export const appRouter = t.router({
     await revoke(ctx.db, ctx.token);
     ctx.setToken("");
   }),
-  program: t.procedure.query(async ({ ctx }) => {
-    const rooms = await query(ctx.db, "rooms", {}, (db) =>
-      db.select().from(halls).orderBy(asc(halls.name)),
+  business: t.router({
+    list: auth.query(({ ctx }) => business.workspaces(ctx)),
+    create: auth
+      .input(
+        z.object({
+          name: z.string().trim().min(2).max(60),
+          city: z.string().trim().min(2).max(55),
+        }),
+      )
+      .mutation(({ ctx, input }) => business.createCompany(ctx, input)),
+    team: auth
+      .input(changeScope)
+      .query(({ ctx, input }) => business.team(ctx, input.companyId)),
+    invite: auth
+      .input(
+        changeScope.extend({
+          role: z.enum(["manager", "analyst"]),
+          label: z.string().trim().min(2).max(55),
+        }),
+      )
+      .mutation(({ ctx, input }) => business.invite(ctx, input)),
+    join: auth
+      .input(z.object({ code: z.string().trim().uuid() }))
+      .mutation(({ ctx, input }) => business.join(ctx, input.code)),
+    revoke: auth
+      .input(changeScope.extend({ id: z.string().uuid() }))
+      .mutation(({ ctx, input }) => business.revokeAccess(ctx, input)),
+    publish: auth
+      .input(changeScope.extend({ published: z.boolean() }))
+      .mutation(({ ctx, input }) => business.publish(ctx, input)),
+  }),
+  program: t.procedure.input(scope.optional()).query(async ({ ctx, input }) => {
+    const companyId = input?.companyId ?? "lumen";
+    const company =
+      companyId === "lumen"
+        ? legacyCompany
+        : await business.publicCompany(ctx.db, companyId);
+    const rooms = await query(ctx.db, "rooms", { companyId }, (db) =>
+      db
+        .select()
+        .from(halls)
+        .where(eq(halls.companyId, companyId))
+        .orderBy(asc(halls.name)),
     );
     const shows = schedule(rooms);
-    const counts = await query(ctx.db, "counts", {}, (db) =>
+    const counts = await query(ctx.db, "counts", { companyId }, (db) =>
       db
         .select({
           hallId: admissions.hallId,
@@ -196,11 +252,18 @@ export const appRouter = t.router({
           count: sql<number>`count(*)`,
         })
         .from(admissions)
-        .where(sql`${admissions.start}>${Date.now()}`)
+        .innerJoin(halls, eq(halls.id, admissions.hallId))
+        .where(
+          and(
+            eq(halls.companyId, companyId),
+            sql`${admissions.start}>${Date.now()}`,
+          ),
+        )
         .groupBy(admissions.hallId, admissions.start),
     );
     return {
       rooms,
+      company,
       shows: shows.map((s) => ({
         ...s,
         sold:
@@ -233,6 +296,10 @@ export const appRouter = t.router({
     )
     .mutation(async ({ ctx, input }) => {
       const { hall, movieId, start } = await activeShow(ctx.db, input);
+      const company =
+        hall.companyId && hall.companyId !== "lumen"
+          ? await business.publicCompany(ctx.db, hall.companyId)
+          : legacyCompany;
       const seats = input.seats.sort(bySeat),
         valid = new Set(allSeats(hall));
       if (
@@ -278,7 +345,7 @@ export const appRouter = t.router({
               seats.map((seat) => ({
                 ...details,
                 // Abort the entire multi-seat INSERT if management changed the quote since the read.
-                price: sql`case when (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id})=${input.version} then ${seatPrices[seat]} else null end`,
+                price: sql`case when (select coalesce(json_extract(pricing,'$.version'),0) from halls where id=${hall.id} and exists(select 1 from companies c where c.id=halls.companyId and c.published=1))=${input.version} then ${seatPrices[seat]} else null end`,
                 seat,
                 hallId: hall.id,
                 userId: ctx.user.id,
@@ -306,22 +373,34 @@ export const appRouter = t.router({
           );
         throw error;
       }
-      return { ...details, seats, hall, seatPrices } satisfies Ticket;
+      return {
+        ...details,
+        seats,
+        hall,
+        seatPrices,
+        venue: { name: company.name, city: company.city },
+      } satisfies Ticket;
     }),
   tickets: auth.query(async ({ ctx }) => {
     const rows = await query(ctx.db, "tickets", { userId: ctx.user.id }, (db) =>
       db
-        .select({ ticket: admissions, hall: halls })
+        .select({
+          ticket: admissions,
+          hall: halls,
+          venue: { name: companies.name, city: companies.city },
+        })
         .from(admissions)
         .innerJoin(halls, eq(admissions.hallId, halls.id))
+        .innerJoin(companies, eq(companies.id, halls.companyId))
         .where(eq(admissions.userId, ctx.user.id))
         .orderBy(desc(admissions.bookedAt)),
     );
     const grouped = new Map<string, Ticket>();
-    for (const { ticket, hall } of rows) {
+    for (const { ticket, hall, venue } of rows) {
       const { bookingId, seat, movieId, bookedAt, start, price } = ticket;
       if (!grouped.has(bookingId))
         grouped.set(bookingId, {
+          venue,
           hall,
           bookingId,
           movieId,
@@ -340,14 +419,25 @@ export const appRouter = t.router({
     }));
   }),
   admin: t.router({
-    overview: admin.query(async ({ ctx }) => {
-      const rooms = await query(ctx.db, "rooms", {}, (db) =>
-        db.select().from(halls).orderBy(asc(halls.name)),
+    overview: auth.input(scope.optional()).query(async ({ ctx, input }) => {
+      const companyId = input?.companyId ?? "lumen";
+      if (!input?.companyId && ctx.user.role !== "admin") business.forbidden();
+      await business.access(ctx, companyId, "analyst");
+      const rooms = await query(
+        ctx.db,
+        "managedRooms",
+        { companyId, actor: ctx.user.id },
+        (db) =>
+          db
+            .select()
+            .from(halls)
+            .where(eq(halls.companyId, companyId))
+            .orderBy(asc(halls.name)),
       );
       const results = await query(
         ctx.db,
         "overview",
-        { actor: ctx.user.id },
+        { actor: ctx.user.id, companyId },
         (db) =>
           db
             .select({
@@ -359,30 +449,46 @@ export const appRouter = t.router({
               revenue: sql<number>`sum(${admissions.price})`,
             })
             .from(admissions)
+            .innerJoin(halls, eq(halls.id, admissions.hallId))
+            .where(eq(halls.companyId, companyId))
             .groupBy(admissions.hallId, admissions.start, admissions.movieId),
       );
       return { rooms, results, upcoming: schedule(rooms) };
     }),
     breakdown: admin.input(showKey).query(({ ctx, input }) =>
-      query(ctx.db, "breakdown", { ...input, actor: ctx.user.id }, (db) =>
-        db
-          .select({
-            seat: admissions.seat,
-            name: users.name,
-            email: users.email,
-            bookedAt: admissions.bookedAt,
-            bookingId: admissions.bookingId,
-            price: admissions.price,
-          })
-          .from(admissions)
-          .innerJoin(users, eq(admissions.userId, users.id))
-          .where(occupied(input))
-          .orderBy(desc(admissions.bookedAt)),
+      query(
+        ctx.db,
+        "breakdown",
+        { ...input, actor: ctx.user.id, companyId: ctx.companyId },
+        (db) =>
+          db
+            .select({
+              seat: admissions.seat,
+              name: ctx.companyId === "lumen" ? users.name : sql<string>`''`,
+              email: ctx.companyId === "lumen" ? users.email : sql<string>`''`,
+              bookedAt: admissions.bookedAt,
+              bookingId: admissions.bookingId,
+              price: admissions.price,
+            })
+            .from(admissions)
+            .innerJoin(users, eq(admissions.userId, users.id))
+            .innerJoin(halls, eq(halls.id, admissions.hallId))
+            .where(and(occupied(input), eq(halls.companyId, ctx.companyId)))
+            .orderBy(desc(admissions.bookedAt)),
       ),
     ),
     setPricing: admin.input(pricingInput).mutation(async ({ ctx, input }) => {
-      const [hall] = await query(ctx.db, "rooms", { id: input.id }, (db) =>
-        db.select().from(halls).where(eq(halls.id, input.id)),
+      const [hall] = await query(
+        ctx.db,
+        "managedRooms",
+        { id: input.id, companyId: ctx.companyId, actor: ctx.user.id },
+        (db) =>
+          db
+            .select()
+            .from(halls)
+            .where(
+              and(eq(halls.id, input.id), eq(halls.companyId, ctx.companyId)),
+            ),
       );
       if (!hall)
         throw new TRPCError({
@@ -395,7 +501,7 @@ export const appRouter = t.router({
       const result = await query(
         ctx.db,
         "pricing",
-        { ...input, actor: ctx.user.id },
+        { ...input, actor: ctx.user.id, companyId: ctx.companyId },
         (db) =>
           db
             .update(halls)
@@ -403,6 +509,7 @@ export const appRouter = t.router({
             .where(
               and(
                 eq(halls.id, input.id),
+                eq(halls.companyId, ctx.companyId),
                 sql`coalesce(json_extract(${halls.pricing},'$.version'),0)=${input.version}`,
               ),
             )
@@ -418,7 +525,12 @@ export const appRouter = t.router({
       const problem = planError(input);
       if (problem)
         throw new TRPCError({ code: "BAD_REQUEST", message: problem });
-      const room = { ...input, id: crypto.randomUUID(), rotation: 0 };
+      const room = {
+        ...input,
+        companyId: ctx.companyId,
+        id: crypto.randomUUID(),
+        rotation: 0,
+      };
       const result = await query(
         ctx.db,
         "add",
@@ -439,15 +551,16 @@ export const appRouter = t.router({
         const removed = await query(
           ctx.db,
           "remove",
-          { ...input, actor: ctx.user.id },
+          { ...input, actor: ctx.user.id, companyId: ctx.companyId },
           (db) =>
             db
               .delete(halls)
               .where(
                 and(
                   eq(halls.id, input.id),
+                  eq(halls.companyId, ctx.companyId),
                   sql`not exists (select 1 from admissions where hallId=${input.id})`,
-                  sql`(select count(*) from halls)>1`,
+                  sql`(select count(*) from halls where companyId=${ctx.companyId})>1`,
                 ),
               )
               .returning({ id: halls.id }),

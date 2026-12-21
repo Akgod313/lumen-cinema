@@ -26,11 +26,41 @@ export const sessions = sqliteTable("sessions", {
     .references(() => users.id, { onDelete: "cascade" }),
   expires: integer().notNull(),
 });
+export const companies = sqliteTable(
+  "companies",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    city: text().notNull(),
+    ownerId: text().references(() => users.id),
+    published: integer({ mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [index("company_owner").on(t.ownerId)],
+);
+export const staff = sqliteTable(
+  "staff",
+  {
+    id: text().primaryKey(),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    userId: text().references(() => users.id),
+    role: text({ enum: ["manager", "analyst"] }).notNull(),
+    label: text().notNull(),
+    inviteHash: text().unique(),
+    expires: integer().notNull(),
+  },
+  (t) => [
+    uniqueIndex("company_member").on(t.companyId, t.userId),
+    index("staff_user").on(t.userId),
+  ],
+);
 export const halls = sqliteTable(
   "halls",
   {
     id: text().primaryKey(),
     name: text().notNull(),
+    companyId: text().notNull().default("lumen"),
     rows: integer().notNull(),
     cols: integer().notNull(),
     format: text({ enum: ["IMAX", "Dolby Atmos", "2D"] }).notNull(),
@@ -39,7 +69,7 @@ export const halls = sqliteTable(
     pricing: text({ mode: "json" }).$type<Pricing>(),
     layout: text({ mode: "json" }).$type<Plan>(),
   },
-  (t) => [uniqueIndex("hall_name").on(sql`lower(${t.name})`)],
+  (t) => [uniqueIndex("hall_name").on(t.companyId, sql`lower(${t.name})`)],
 );
 
 // One row per admission. A single multi-row INSERT is the atomic reservation.
@@ -70,7 +100,11 @@ export const settings = sqliteTable("settings", {
   key: text().primaryKey(),
   value: text().notNull(),
 });
-export type Hall = Omit<typeof halls.$inferSelect, "layout" | "pricing"> & {
+export type Hall = Omit<
+  typeof halls.$inferSelect,
+  "layout" | "pricing" | "companyId"
+> & {
+  companyId?: string;
   pricing?: Pricing | null;
   layout?: Plan | null;
 };

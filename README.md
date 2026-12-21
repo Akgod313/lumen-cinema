@@ -2,6 +2,16 @@
 
 A full-stack TypeScript cinema booking app for a fictional Bengaluru programme. Try an auditorium in 3D, preview the screen from any available seat, book a group, then inspect the booking through the admin account.
 
+## Lumen Business
+
+Sign in at `/business` and choose **Create company**. The creator owns that workspace. Add a hall under **Cinema halls**, review prices, then choose **Open bookings**. The link `/?company=<id>` lists that company's programme. Anyone with the link can browse and signed-in customers can reserve seats. **Pause bookings** closes the page to new reservations. Existing tickets remain accessible in **My tickets** across companies.
+
+- Owners control publication and team access. Managers can run halls, pricing and seat bookings. Analysts see aggregate reports. Independent businesses identify orders by booking ID and seat. Customer names and contact details stay hidden from these workspaces.
+- Under **Team**, choose a role and create an invitation code. Share it privately with the intended recipient. The label is a reminder, not an identity check. The first eligible signed-in account to enter the code under **Join a team** receives access. Codes expire after 48 hours. An owner can revoke a pending code or remove an active member.
+- The workspace switcher is available after sign-in. Existing admins own the original Lumen cinema only. Its public page stays open at `/`. The legacy `/admin` route remains available for those admins.
+- This milestone uses the same five-film demo schedule for all companies, with IST and INR. Company names are self-declared. No real payments or automatic invitation emails are sent.
+- Apply all Supabase migrations in order, including `20261220210000_business_workspaces.sql`, before deploying the new server. Local SQLite applies Drizzle migrations automatically.
+
 ## Start locally
 
 Install Node.js 24 LTS with npm. Unzip the folder to a writable location, open a terminal in the folder containing `package.json` and run these commands.
@@ -133,7 +143,7 @@ Film art was generated for this demo. Showtimes, venues, ratings, customers and 
 
 ## Import a seating plan
 
-Open **Dashboard → Cinema halls → Import plan** with an admin account. Choose a top-down PNG, JPEG or WebP up to 10 MB. Clear, repeated seat outlines or filled symbols work best. Crop unrelated diagrams and legends out first. The browser analyses the drawing locally. Only the reviewed positions and hall details are submitted when you choose **Create hall**.
+Open **Lumen Business → Cinema halls → Import plan** as an owner or manager. Choose a top-down PNG, JPEG or WebP up to 10 MB. Clear, repeated seat outlines or filled symbols work best. Crop unrelated diagrams and legends out first. The browser analyses the drawing locally. Only the reviewed positions and hall details are submitted when you choose **Create hall**.
 
 1. Choose the edge closest to the screen. The default is **Bottom**. Check the dots against the chairs, including the ends of each row. If needed, change contrast in **Detection settings** and rescan before editing.
 2. Tap a missing seat to add it or a dot to remove it. **Undo** reverses a correction. Adjust spacing in pixels between neighbouring seat centres if rows are grouped incorrectly. The reader estimates rows from neighbouring symbols and does not read printed seat numbers.

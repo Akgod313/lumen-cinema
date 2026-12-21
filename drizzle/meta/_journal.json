@@ -22,6 +22,13 @@
       "when": 1797769045534,
       "tag": "0002_magenta_vulcan",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797830685563,
+      "tag": "0003_business_workspaces",
+      "breakpoints": true
     }
   ]
 }

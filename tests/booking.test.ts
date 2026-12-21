@@ -455,3 +455,148 @@ test("date beats weekday, exact time breaks ties, and seat overrides row in IST"
     );
   }
 });
+
+const workspaceRoom = {
+  name: "Studio",
+  format: "2D" as const,
+  price: 300,
+  rows: 5,
+  cols: 8,
+};
+test("business pages isolate halls, sales, prices and publication from the legacy cinema", async (t) => {
+  const { close, user, guest, admin, key } = await setup();
+  t.after(close);
+  await assert.rejects(guest.business.list(), { code: "UNAUTHORIZED" });
+  const { id: companyId } = await user.business.create({
+    name: "North Cinema",
+    city: "Mysuru",
+  });
+  const scope = { companyId };
+  assert.deepEqual((await user.admin.overview(scope)).rooms, []);
+  await assert.rejects(user.business.publish({ ...scope, published: true }), {
+    code: "BAD_REQUEST",
+  });
+  const hall = await user.admin.add({ ...scope, ...workspaceRoom });
+  const second = await admin.business.create({
+    name: "South Cinema",
+    city: "Pune",
+  });
+  await admin.admin.add({ companyId: second.id, ...workspaceRoom });
+  await assert.rejects(user.admin.add({ ...scope, ...workspaceRoom }), {
+    code: "CONFLICT",
+  });
+  assert.equal(
+    (await guest.program()).rooms.some((r) => r.id === hall.id),
+    false,
+  );
+  await assert.rejects(guest.program(scope), { code: "NOT_FOUND" });
+  await assert.rejects(guest.availability({ ...key, hallId: hall.id }), {
+    code: "NOT_FOUND",
+  });
+  await assert.rejects(admin.admin.overview(scope), { code: "FORBIDDEN" });
+  await assert.rejects(
+    user.admin.setPricing({
+      ...scope,
+      id: "studio",
+      version: 0,
+      price: 400,
+      rules: [],
+    }),
+    { code: "NOT_FOUND" },
+  );
+  await assert.rejects(user.admin.remove({ ...scope, id: "studio" }), {
+    code: "CONFLICT",
+  });
+  await user.business.publish({ ...scope, published: true });
+  const programme = await guest.program(scope);
+  assert.deepEqual(
+    programme.rooms.map((r) => r.id),
+    [hall.id],
+  );
+  const slot = { hallId: hall.id, start: programme.shows[0].start };
+  const ticket = await admin.book({ ...slot, seats: ["A1"] });
+  const bookings = await user.admin.breakdown({ ...scope, ...slot });
+  assert.equal(bookings.length, 1);
+  assert.equal(bookings[0].name, "");
+  assert.equal(bookings[0].email, "");
+  assert.deepEqual(ticket.venue, { name: "North Cinema", city: "Mysuru" });
+  assert.deepEqual(await admin.admin.breakdown(slot), []);
+  assert.deepEqual(
+    await admin.admin.breakdown({ ...slot, companyId: second.id }),
+    [],
+  );
+  await user.business.publish({ ...scope, published: false });
+  await assert.rejects(admin.book({ ...slot, seats: ["A2"] }), {
+    code: "NOT_FOUND",
+  });
+  assert.equal((await admin.tickets())[0].bookingId, ticket.bookingId);
+  assert.deepEqual((await admin.tickets())[0].venue, ticket.venue);
+  assert.equal((await user.admin.breakdown({ ...scope, ...slot })).length, 1);
+});
+test("invitations grant scoped roles once, and revocation takes effect on the same session", async (t) => {
+  const { close, user, db, admin, key } = await setup();
+  t.after(close);
+  let token = "";
+  const signup = appRouter.createCaller(
+    await createContext(db, undefined, (v) => (token = v), true),
+  );
+  await signup.register({
+    name: "Test Staff",
+    email: "staff@example.test",
+    password: "password1234",
+  });
+  const member = appRouter.createCaller(
+    await createContext(db, token, () => {}, true),
+  );
+  const { id: companyId } = await user.business.create({
+    name: "North Cinema",
+    city: "Mysuru",
+  });
+  const scope = { companyId };
+  const pending = await user.business.invite({
+    ...scope,
+    label: "Unused code",
+    role: "manager",
+  });
+  const [invitation] = await user.business.team(scope);
+  await user.business.revoke({ ...scope, id: invitation.id });
+  await assert.rejects(member.business.join({ code: pending.code }), {
+    code: "BAD_REQUEST",
+  });
+  for (const role of ["manager", "analyst"] as const) {
+    const { code } = await user.business.invite({
+      ...scope,
+      label: "Box office",
+      role,
+    });
+    await assert.rejects(user.business.join({ code }), { code: "BAD_REQUEST" });
+    assert.equal((await member.business.join({ code })).id, companyId);
+    await assert.rejects(admin.business.join({ code }), {
+      code: "BAD_REQUEST",
+    });
+    assert.equal((await member.business.list())[0].role, role);
+    await member.admin.overview(scope);
+    await assert.rejects(member.admin.overview(), { code: "FORBIDDEN" });
+    await assert.rejects(member.business.team(scope), { code: "FORBIDDEN" });
+    await assert.rejects(
+      member.business.publish({ ...scope, published: true }),
+      { code: "FORBIDDEN" },
+    );
+    if (role === "manager") {
+      await member.admin.add({ ...scope, ...workspaceRoom });
+      assert.deepEqual(await member.admin.breakdown({ ...scope, ...key }), []);
+    } else {
+      await assert.rejects(member.admin.add({ ...scope, ...workspaceRoom }), {
+        code: "FORBIDDEN",
+      });
+      await assert.rejects(member.admin.breakdown({ ...scope, ...key }), {
+        code: "FORBIDDEN",
+      });
+    }
+    const [entry] = await user.business.team(scope);
+    assert.equal(entry.name, "Test Staff");
+    await user.business.revoke({ ...scope, id: entry.id });
+    await assert.rejects(member.admin.overview(scope), { code: "FORBIDDEN" });
+    assert.deepEqual(await member.business.list(), []);
+  }
+});

@@ -92,6 +92,7 @@ export function Logo() {
   );
 }
 type HeaderProps = {
+  city?: string;
   user: PublicUser | null;
   active: string;
   go: (page: "movies" | "cinemas" | "tickets") => void;
@@ -101,6 +102,7 @@ type HeaderProps = {
   search: () => void;
 };
 export function Header({
+  city = "Bengaluru",
   user,
   active,
   go,
@@ -153,10 +155,10 @@ export function Header({
           <button
             className="location"
             onClick={() => go("cinemas")}
-            title="Explore Bengaluru cinemas"
+            title={"Explore " + city + " cinemas"}
           >
             <MapPin size={18} />
-            Bengaluru
+            <span>{city}</span>
           </button>
           <div className="relative" ref={account}>
             <button
@@ -183,12 +185,10 @@ export function Header({
                     Manage account
                   </button>
                 )}
-                {user.role === "admin" && (
-                  <a href="/admin">
-                    <LayoutDashboard size={17} />
-                    Dashboard
-                  </a>
-                )}
+                <a href="/business">
+                  <LayoutDashboard size={17} />
+                  Lumen Business
+                </a>
                 <button
                   onClick={() => {
                     setMenu(false);

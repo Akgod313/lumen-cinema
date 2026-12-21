@@ -2,5 +2,5 @@
 import { createRoot } from "react-dom/client";
 import CinemaApp from "../src/components/CinemaApp";
 createRoot(document.getElementById("app")!).render(
-  <CinemaApp admin={location.pathname === "/admin"} />,
+  <CinemaApp admin={["/admin", "/business"].includes(location.pathname)} />,
 );

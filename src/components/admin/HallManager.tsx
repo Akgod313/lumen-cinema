@@ -9,7 +9,13 @@ import { money, formats } from "@/lib/catalog";
 import type { Hall } from "@/server/schema";
 import { Modal, Notice, Select } from "../UI";
 
-export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
+export function HallManager({
+  data,
+  companyId,
+}: {
+  companyId: string;
+  data: Result["admin"]["overview"];
+}) {
   const [pricing, setPricing] = useState<Hall | null>(null);
   const [importing, setImporting] = useState(false);
   const [target, setTarget] = useState<Hall | "new" | null>(null);
@@ -20,13 +26,15 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
     mutationFn: async (form: FormData) => {
       if (target === "new")
         await api.admin.add.mutate({
+          companyId,
           rows,
           cols,
           format: form.get("format") as Hall["format"],
           name: String(form.get("name")),
           price: Number(form.get("price")),
         });
-      else if (target) await api.admin.remove.mutate({ id: target.id });
+      else if (target)
+        await api.admin.remove.mutate({ companyId, id: target.id });
     },
     onSuccess: async () => {
       await Promise.all(
@@ -60,12 +68,24 @@ export function HallManager({ data }: { data: Result["admin"]["overview"] }) {
       </div>
       {pricing && (
         <PricingEditor
+          companyId={companyId}
           hall={pricing}
           shows={data.upcoming.filter((s) => s.hall.id === pricing.id)}
           close={() => setPricing(null)}
         />
       )}
-      {importing && <ImportHall close={() => setImporting(false)} />}
+      {importing && (
+        <ImportHall companyId={companyId} close={() => setImporting(false)} />
+      )}
+      {!data.rooms.length && (
+        <div className="biz-empty panel">
+          <h2>Set up your first hall</h2>
+          <p className="muted">
+            Import a top-down plan for a custom layout, or add a hall with
+            regular rows. Each hall uses the current five-film demo schedule.
+          </p>
+        </div>
+      )}
       <div className="hall-register panel">
         {data.rooms.map((h) => {
           const count = data.results
