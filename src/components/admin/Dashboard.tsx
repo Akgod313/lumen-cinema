@@ -1,3 +1,6 @@
+import { CheckIn } from "./CheckIn";
+import { ScanLine } from "lucide-react";
+import { CancelBooking } from "../CancelBooking";
 import { Programme } from "./Programme";
 import { CalendarDays } from "lucide-react";
 import { WorkspaceHome, BookingPage, Team, type Workspace } from "./Workspace";
@@ -34,6 +37,7 @@ const tabs = [
   "Seat bookings",
   "Cinema halls",
   "Events",
+  "Check-in",
   "Team",
 ] as const;
 export default function Dashboard() {
@@ -76,9 +80,14 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
             (t === "Team" && w.role !== "owner")
           )
             return null;
-          const Icon = [BarChart3, Ticket, Building2, CalendarDays, UserPlus][
-            i
-          ];
+          const Icon = [
+            BarChart3,
+            Ticket,
+            Building2,
+            CalendarDays,
+            ScanLine,
+            UserPlus,
+          ][i];
           return (
             <button
               key={t}
@@ -102,7 +111,9 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
       )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Events" ? (
+        tab === "Check-in" ? (
+          <CheckIn companyId={companyId} />
+        ) : tab === "Events" ? (
           <Programme
             data={data}
             companyId={companyId}
@@ -554,7 +565,27 @@ function Breakdown({
                     </td>
                     <td>{money(r.price)}</td>
                     <td>
-                      <span className="status">Confirmed</span>
+                      <span className="status">
+                        {r.checkedAt ? "Checked in" : "Confirmed"}
+                      </span>
+                      {!r.checkedAt && active.start > Date.now() && (
+                        <div>
+                          <CancelBooking
+                            companyId={companyId}
+                            bookingId={r.bookingId}
+                            start={active.start}
+                            title={
+                              data.library.find((e) => e.id === active.movieId)
+                                ?.details.title ??
+                              filmById(active.movieId).title
+                            }
+                            seats={rows
+                              .filter((x) => x.bookingId === r.bookingId)
+                              .map((x) => x.seat)
+                              .sort(bySeat)}
+                          />
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -58,7 +58,7 @@ export function openTestDatabase(file = ":memory:") {
   return open(file);
 }
 const local = globalThis as typeof globalThis & {
-  lumenStoresV5?: Map<string, Promise<ReturnType<typeof open>["db"]>>;
+  lumenStoresV6?: Map<string, Promise<ReturnType<typeof open>["db"]>>;
 };
 export const clerkDatabase = path.join(
   process.cwd(),
@@ -69,7 +69,7 @@ export async function getDB(
   file = process.env.LUMEN_DB ||
     path.join(process.cwd(), "data", "lumen.sqlite"),
 ) {
-  const stores = (local.lumenStoresV5 ??= new Map());
+  const stores = (local.lumenStoresV6 ??= new Map());
   const current = stores.get(file);
   if (current) return current;
   const { db, close } = open(file);

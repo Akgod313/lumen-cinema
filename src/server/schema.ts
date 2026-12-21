@@ -1,3 +1,4 @@
+import type { Ticket } from "../lib/catalog";
 import type { Listing, Tier } from "../lib/events";
 import type { Pricing } from "../lib/pricing";
 import type { Plan } from "../lib/seatPlan";
@@ -127,7 +128,49 @@ export const admissions = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.hallId, t.start, t.seat] }),
     index("user_bookings").on(t.userId),
+    index("admission_booking").on(t.bookingId),
     index("show_time").on(t.start),
+  ],
+);
+export const holds = sqliteTable(
+  "holds",
+  {
+    userId: text()
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    id: text().notNull().unique(),
+    hallId: text()
+      .notNull()
+      .references(() => halls.id, { onDelete: "cascade" }),
+    start: integer().notNull(),
+    performanceId: text(),
+    seats: text({ mode: "json" }).$type<string[]>().notNull(),
+    expires: integer().notNull(),
+  },
+  (t) => [index("hold_by_show").on(t.hallId, t.start, t.expires)],
+);
+export const passes = sqliteTable(
+  "passes",
+  {
+    bookingId: text().primaryKey(),
+    code: text().notNull().unique(),
+    userId: text()
+      .notNull()
+      .references(() => users.id),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    start: integer().notNull(),
+    ends: integer().notNull(),
+    checkedAt: integer(),
+    checkedBy: text(),
+    cancelledAt: integer(),
+    cancelledBy: text(),
+    snapshot: text({ mode: "json" }).$type<Ticket>(),
+  },
+  (t) => [
+    index("personal_passes").on(t.userId),
+    index("company_passes").on(t.companyId, t.start),
   ],
 );
 export const settings = sqliteTable("settings", {

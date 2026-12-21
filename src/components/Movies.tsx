@@ -216,7 +216,7 @@ export function Movies({
                   (s) =>
                     s.movieId === f.id &&
                     (!format || s.hall.format === format) &&
-                    s.sold < capacity(s.hall),
+                    s.sold + s.held < capacity(s.hall),
                 )
               : undefined;
             return (

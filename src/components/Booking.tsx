@@ -1,7 +1,7 @@
 import { artwork, categoryPrices } from "@/lib/events";
 import { Select } from "./UI";
 import { cost, priceList, priceRange, type Prices } from "../lib/pricing";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Eye, Ticket as TicketIcon, X } from "lucide-react";
 import { api, errorCode, message, type Screening } from "@/lib/api";
@@ -48,14 +48,17 @@ export default function Booking({
     error,
     refetch,
   } = useQuery({
-    queryKey: ["availability", show.id, show.performanceId],
+    queryKey: ["availability", show.id, show.performanceId, user?.id],
     queryFn: () => api.availability.query(key),
     refetchInterval: (query) =>
       errorCode(query.state.error) === "NOT_FOUND" ? false : 2500,
     staleTime: 0,
     retry: false,
   });
-  const taken = quote?.taken,
+  const taken = useMemo(
+      () => (quote ? [...quote.taken, ...quote.held] : undefined),
+      [quote],
+    ),
     prices = categoryPrices(quote?.prices ?? priceList(hall, start), tier);
   const total = cost(prices, selected);
   const [accepted, setAccepted] = useState<Prices>({});
@@ -70,10 +73,50 @@ export default function Booking({
           : categoryPrices(quote.prices, tier),
       );
   }, [quote, tier]);
+  const mine = quote?.mine;
+  const [remaining, tick] = useState(0);
+  const lastHold = useRef("");
+  useEffect(() => {
+    if (!mine || !quote) {
+      if (lastHold.current) {
+        lastHold.current = "";
+        setNote("Hold ended. Check availability before reserving again.");
+      }
+      tick(0);
+      return;
+    }
+    if (lastHold.current !== mine.id) {
+      setSeats(mine.seats);
+      lastHold.current = mine.id;
+      setNote("");
+      focus(null);
+    }
+    const deadline = performance.now() + mine.expires - quote.serverTime;
+    const update = () =>
+      tick(Math.max(0, Math.ceil((deadline - performance.now()) / 1000)));
+    update();
+    const interval = setInterval(update, 500);
+    return () => clearInterval(interval);
+  }, [mine, quote]);
+  const holding = useMutation({
+    mutationFn: async (id: string | null) => {
+      if (id) await api.release.mutate({ id });
+      else await api.hold.mutate({ ...key, seats: selected });
+    },
+    onSuccess: async (_, id) => {
+      setNote("");
+      book.reset();
+      void client.invalidateQueries({ queryKey: ["program"] });
+      if (id) lastHold.current = "";
+      await refetch();
+    },
+    onError: () => void refetch(),
+  });
   const book = useMutation({
     mutationFn: () =>
       api.book.mutate({
         ...key,
+        holdId: mine!.id,
         category: tier?.name,
         seats: selected,
         version: quote!.version,
@@ -111,7 +154,7 @@ export default function Booking({
       return;
     const lost = selected.filter((s) => taken.includes(s));
     setNote(
-      `${lost.join(", ")} just sold. ` +
+      `${lost.join(", ")} became unavailable. ` +
         (lost.length === selected.length
           ? "Choose other seats to continue."
           : "Your remaining seats are still selected."),
@@ -120,6 +163,11 @@ export default function Booking({
     setSeats((prev) => prev.filter((s) => !lost.includes(s)));
   }, [taken, selected, preview, book.isPending]);
   function toggle(seat: string, openPreview = false) {
+    if (mine || holding.isPending) {
+      setNote("Release the hold to change seats.");
+      return;
+    }
+    holding.reset();
     if (book.isPending || error || !taken || taken.includes(seat)) return;
     setNote("");
     book.reset();
@@ -136,7 +184,11 @@ export default function Booking({
   }
   return (
     <main className="wrap booking-page page">
-      <button className="back" onClick={back} disabled={book.isPending}>
+      <button
+        className="back"
+        onClick={back}
+        disabled={book.isPending || holding.isPending}
+      >
         <ChevronLeft />
         Showtimes
       </button>
@@ -249,7 +301,7 @@ export default function Booking({
                   </button>
                   <button
                     className="remove"
-                    disabled={book.isPending}
+                    disabled={book.isPending || holding.isPending || !!mine}
                     aria-label={"Deselect " + s}
                     onClick={() => toggle(s)}
                   >
@@ -278,13 +330,54 @@ export default function Booking({
               <b>Total</b>
               <strong>{money(total)}</strong>
             </div>
-            <Notice>{note || message(book.error)}</Notice>
+            {quote?.other && (
+              <div className="hold-info">
+                <span>
+                  You have seats held for another show. Only one hold is
+                  available at a time.
+                </span>
+                <button
+                  className="link"
+                  disabled={holding.isPending}
+                  onClick={() => holding.mutate(quote.other!)}
+                >
+                  Release other hold
+                </button>
+              </div>
+            )}
+            {mine && (
+              <div className="hold-info">
+                <span>
+                  Seats held for{" "}
+                  <strong role="timer">
+                    {Math.floor(remaining / 60)}:
+                    {String(remaining % 60).padStart(2, "0")}
+                  </strong>
+                </span>
+                <button
+                  className="link"
+                  disabled={book.isPending || holding.isPending}
+                  onClick={() => holding.mutate(mine.id)}
+                >
+                  Release hold
+                </button>
+              </div>
+            )}
+            <Notice>{note || message(holding.error || book.error)}</Notice>
             <button
               className="primary"
               onClick={() =>
-                user ? book.mutate() : signIn(selected, tier?.name)
+                user
+                  ? mine
+                    ? book.mutate()
+                    : holding.mutate(null)
+                  : signIn(selected, tier?.name)
               }
               disabled={
+                holding.isPending ||
+                !!quote?.other ||
+                (!!mine &&
+                  (remaining === 0 || selected.join() !== mine.seats.join())) ||
                 changed ||
                 !taken ||
                 !selected.length ||
@@ -293,13 +386,21 @@ export default function Booking({
               }
             >
               <TicketIcon size={19} />
-              {book.isPending
-                ? "Booking…"
-                : !user
-                  ? "Sign in to book"
-                  : "Confirm booking"}
+              {holding.isPending
+                ? "Updating…"
+                : book.isPending
+                  ? "Booking…"
+                  : !user
+                    ? "Sign in to book"
+                    : mine
+                      ? "Confirm booking"
+                      : "Hold seats"}
             </button>
-            <small>Demo booking · No payment required</small>
+            <small>
+              {mine
+                ? "Demo booking · No payment required"
+                : "Hold for up to 5 minutes, then confirm. No payment required."}
+            </small>
           </div>
         </aside>
       </div>

@@ -620,6 +620,15 @@ test("invitations grant scoped roles once, and revocation takes effect on the sa
       await member.admin.add({ ...scope, ...workspaceRoom });
       assert.deepEqual(await member.admin.breakdown({ ...scope, ...key }), []);
     } else {
+      for (const action of ["inspectPass", "admit"] as const)
+        await assert.rejects(
+          member.admin[action]({ ...scope, code: "a".repeat(32) }),
+          { code: "FORBIDDEN" },
+        );
+      await assert.rejects(
+        member.admin.cancel({ ...scope, bookingId: "booking" }),
+        { code: "FORBIDDEN" },
+      );
       await assert.rejects(member.admin.add({ ...scope, ...workspaceRoom }), {
         code: "FORBIDDEN",
       });
@@ -785,4 +794,172 @@ test("a custom schedule preserves sold legacy screenings and blocks stale demo c
     user.book({ ...key, start: next.start, seats: ["A3"] }),
     { code: "NOT_FOUND" },
   );
+});
+
+test("a single expiring hold protects the whole group, including against legacy checkout", async (t) => {
+  const { user, admin, guest, key, close } = await setup();
+  t.after(close);
+  const seats = ["D2", "D1"];
+  await assert.rejects(guest.hold({ ...key, seats }), { code: "UNAUTHORIZED" });
+  const lock = await user.hold({ ...key, seats });
+  assert.deepEqual(lock.seats, ["D1", "D2"]);
+  assert.ok(lock.expires <= Date.now() + 300000);
+  assert.equal((await user.availability(key)).mine?.id, lock.id);
+  for (const [account, expected] of [
+    [guest, 2],
+    [user, 0],
+  ] as const) {
+    const slot = (await account.program()).shows.find(
+      (s) => s.hall.id === key.hallId && s.start === key.start,
+    )!;
+    assert.equal(slot.held, expected);
+    assert.equal(slot.sold, 0);
+  }
+  const separate = (await guest.program()).shows.find(
+    (s) => s.hall.id !== key.hallId,
+  )!;
+  const remote = await user.availability({
+    hallId: separate.hall.id,
+    start: separate.start,
+  });
+  assert.equal(remote.other, lock.id);
+  assert.equal(remote.mine, null);
+  assert.deepEqual(remote.held, []);
+  const visible = await guest.availability(key);
+  assert.equal(visible.mine, null);
+  assert.deepEqual(visible.held, lock.seats);
+  await assert.rejects(admin.hold({ ...key, seats: ["D2", "D3"] }), {
+    code: "CONFLICT",
+  });
+  await admin.release({ id: lock.id });
+  await assert.rejects(admin.book({ ...key, seats: ["D1"] }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(admin.book({ ...key, seats, holdId: lock.id }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(user.book({ ...key, seats: ["D1"], holdId: lock.id }), {
+    code: "CONFLICT",
+  });
+  assert.deepEqual(await guest.seats(key), []);
+  await user.book({ ...key, seats, holdId: lock.id });
+  assert.equal((await user.availability(key)).mine, null);
+  assert.deepEqual((await guest.seats(key)).sort(), lock.seats);
+});
+test("released and expired holds no longer block new purchases", async (t) => {
+  const { user, admin, key, close } = await setup();
+  t.after(close);
+  const order = { ...key, seats: ["D5"] };
+  const first = await user.hold(order);
+  await user.release(first);
+  const second = await admin.hold(order);
+  t.mock.method(Date, "now", () => second.expires + 1);
+  await assert.rejects(admin.book({ ...order, holdId: second.id }));
+  assert.deepEqual((await user.availability(key)).held, []);
+  if (second.expires < key.start - 1) await user.book(order);
+});
+test("one QR per booking, workspace-only preview, single use, no cancellation after entry", async (t) => {
+  const { user, admin, guest, key, close } = await setup();
+  t.after(close);
+  const order = await user.book({ ...key, seats: ["C1", "C2"] });
+  const [pass] = await user.tickets(),
+    code = pass.entryCode!;
+  assert.match(code, /^[0-9a-f]{32}$/);
+  assert.equal((await admin.tickets()).length, 0);
+  const { id: companyId } = await admin.business.create({
+    name: "Other Venue",
+    city: "Delhi",
+  });
+  await assert.rejects(guest.admin.admit({ code }), { code: "UNAUTHORIZED" });
+  await assert.rejects(user.admin.admit({ code }), { code: "FORBIDDEN" });
+  await assert.rejects(admin.admin.inspectPass({ code, companyId }), {
+    code: "NOT_FOUND",
+  });
+  await assert.rejects(admin.admin.admit({ code, companyId }), {
+    code: "CONFLICT",
+  });
+  t.mock.method(Date, "now", () => key.start - 3600001);
+  assert.equal((await admin.admin.inspectPass({ code })).status, "early");
+  await assert.rejects(admin.admin.admit({ code }), { code: "CONFLICT" });
+  t.mock.restoreAll();
+  t.mock.method(Date, "now", () => key.start - 600000);
+  const review = await admin.admin.inspectPass({ code });
+  assert.equal(review.status, "ready");
+  assert.equal(review.ticket.entryCode, undefined);
+  const scans = await Promise.allSettled([
+    admin.admin.admit({ code }),
+    admin.admin.admit({ code }),
+  ]);
+  assert.equal(scans.filter((s) => s.status === "fulfilled").length, 1);
+  assert.equal((await admin.admin.inspectPass({ code })).status, "used");
+  assert.equal((await user.tickets())[0].entryCode, undefined);
+  assert.ok((await admin.admin.breakdown(key)).every((s) => s.checkedAt));
+  await assert.rejects(user.cancel({ bookingId: order.bookingId }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(admin.admin.cancel({ bookingId: order.bookingId }), {
+    code: "CONFLICT",
+  });
+});
+test("cancellation preserves history, invalidates QR and releases all seats for resale", async (t) => {
+  const { user, admin, guest, key, close } = await setup();
+  t.after(close);
+  const order = { ...key, seats: ["C1", "C2"] };
+  const { bookingId } = await user.book(order);
+  const code = (await user.tickets())[0].entryCode!;
+  await assert.rejects(admin.cancel({ bookingId }), { code: "CONFLICT" });
+  const { id: companyId } = await admin.business.create({
+    name: "Other Cinema",
+    city: "Pune",
+  });
+  await assert.rejects(admin.admin.cancel({ bookingId, companyId }), {
+    code: "CONFLICT",
+  });
+  await user.cancel({ bookingId });
+  await assert.rejects(admin.admin.inspectPass({ code }), {
+    code: "NOT_FOUND",
+  });
+  await assert.rejects(admin.admin.admit({ code }), { code: "CONFLICT" });
+  const [archive] = await user.tickets();
+  assert.ok(archive.cancelledAt);
+  assert.equal(archive.entryCode, undefined);
+  assert.deepEqual(archive.seats, order.seats);
+  assert.deepEqual(await guest.seats(key), []);
+  assert.equal((await admin.admin.breakdown(key)).length, 0);
+  const replacement = await user.book(order);
+  assert.notEqual(replacement.bookingId, bookingId);
+  await admin.admin.cancel({ bookingId: replacement.bookingId });
+  assert.ok((await user.tickets()).every((s) => s.cancelledAt));
+});
+
+test("admission and cancellation cannot both win for the same booking", async (t) => {
+  const { user, admin, key, close } = await setup();
+  t.after(close);
+  const { bookingId } = await user.book({ ...key, seats: ["C2"] });
+  const code = (await user.tickets())[0].entryCode!;
+  t.mock.method(Date, "now", () => key.start - 600000);
+  const outcomes = await Promise.allSettled([
+    user.cancel({ bookingId }),
+    admin.admin.admit({ code }),
+  ]);
+  assert.equal(outcomes.filter((x) => x.status === "fulfilled").length, 1);
+  const [ticket] = await user.tickets();
+  assert.notEqual(Boolean(ticket.checkedAt), Boolean(ticket.cancelledAt));
+  assert.equal(ticket.entryCode, undefined);
+});
+test("an unused pass expires when the show ends", async (t) => {
+  const { user, admin, key, close } = await setup();
+  t.after(close);
+  const { bookingId } = await user.book({ ...key, seats: ["C3"] });
+  const [{ entryCode: code, ends }] = await user.tickets();
+  t.mock.method(Date, "now", () => ends!);
+  assert.equal(
+    (await admin.admin.inspectPass({ code: code! })).status,
+    "ended",
+  );
+  await assert.rejects(admin.admin.admit({ code: code! }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(user.cancel({ bookingId }), { code: "CONFLICT" });
+  assert.equal((await user.tickets())[0].entryCode, undefined);
 });

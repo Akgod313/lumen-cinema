@@ -113,7 +113,7 @@ export function Showtimes({
                   <button
                     key={s.id}
                     className="slot"
-                    disabled={s.sold >= capacity(s.hall)}
+                    disabled={s.sold + s.held >= capacity(s.hall)}
                     onClick={() => choose(s, format)}
                   >
                     <span>{time(s.start)}</span>
@@ -125,7 +125,9 @@ export function Showtimes({
                     <small>
                       {s.sold >= capacity(s.hall)
                         ? "Sold out"
-                        : capacity(s.hall) - s.sold + " available"}
+                        : s.sold + s.held >= capacity(s.hall)
+                          ? "On hold"
+                          : capacity(s.hall) - s.sold - s.held + " available"}
                     </small>
                   </button>
                 ))}

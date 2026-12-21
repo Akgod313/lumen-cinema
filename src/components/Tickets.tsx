@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { QrCode } from "lucide-react";
+import { Modal } from "./UI";
+import { CancelBooking } from "./CancelBooking";
 import { artwork } from "@/lib/events";
 import { cost } from "../lib/pricing";
 import { Check, Ticket as TicketIcon } from "lucide-react";
@@ -7,13 +12,21 @@ import { filmById, type Ticket, date, time, money } from "@/lib/catalog";
 import { Notice, Spinner } from "./UI";
 function Pass({ ticket: t }: { ticket: Ticket }) {
   const film = t.film ?? filmById(t.movieId);
+  const [open, show] = useState(false);
+  const status = t.cancelledAt
+    ? "Cancelled"
+    : t.checkedAt
+      ? "Checked in"
+      : (t.ends ?? t.start) <= Date.now()
+        ? "Past show"
+        : "Confirmed";
   return (
     <article className="pass panel">
       <div className="pass-main">
         <img src={artwork(film)} alt="" />
         <div>
-          <span className={t.start > Date.now() ? "status" : "status past"}>
-            {t.start > Date.now() ? "Confirmed" : "Past show"}
+          <span className={status === "Confirmed" ? "status" : "status past"}>
+            {status}
           </span>
           <h2>{film.title}</h2>
           {t.venue && (
@@ -40,7 +53,7 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           </b>
         </div>
         <div>
-          <small>Total</small>
+          <small>{t.cancelledAt ? "Original total" : "Total"}</small>
           <b>{money(cost(t.seatPrices, t.seats))}</b>
         </div>
         <div>
@@ -48,6 +61,68 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
           <code>{t.bookingId}</code>
         </div>
       </div>
+      {t.cancelledAt ? (
+        <p className="pass-options muted">
+          Cancelled {date(t.cancelledAt)} · {time(t.cancelledAt)} IST
+        </p>
+      ) : t.checkedAt ? (
+        <p className="pass-options muted">
+          Admitted {date(t.checkedAt)} · {time(t.checkedAt)} IST
+        </p>
+      ) : (
+        t.entryCode && (
+          <div className="pass-options">
+            <button className="primary" onClick={() => show(true)}>
+              <QrCode size={18} />
+              Show entry pass
+            </button>
+            {t.start > Date.now() && (
+              <CancelBooking
+                bookingId={t.bookingId}
+                seats={t.seats}
+                title={film.title}
+                start={t.start}
+              />
+            )}
+            {open && (
+              <Modal title="Entry pass" close={() => show(false)}>
+                <div className="qr-ticket">
+                  <h2>{film.title}</h2>
+                  <p>
+                    {t.venue?.name} · {t.hall.name}
+                  </p>
+                  <p className="mono">
+                    {date(t.start)} · {time(t.start)} IST
+                  </p>
+                  <QRCodeSVG
+                    value={"LUMEN:" + t.entryCode}
+                    size={240}
+                    level="M"
+                    marginSize={4}
+                    title="Group entry QR code"
+                  />
+                  <b>
+                    {t.seats.join(", ")}
+                    {t.category && " · " + t.category}
+                  </b>
+                  <p>
+                    One scan admits everyone on this booking. Keep this pass
+                    private.
+                  </p>
+                  <p className="hint">
+                    Entry opens one hour before the show. An online staff check
+                    is required.
+                  </p>
+                  <details>
+                    <summary>Manual entry code</summary>
+                    <code>{t.entryCode}</code>
+                  </details>
+                </div>
+              </Modal>
+            )}
+          </div>
+        )
+      )}
     </article>
   );
 }
@@ -66,11 +141,13 @@ export function Confirmed({
         <Check size={32} />
       </div>
       <h1>Booking confirmed</h1>
-      <p className="muted">You’ll find this pass in My tickets.</p>
+      <p className="muted">
+        Open My tickets for your group QR pass and cancellation options.
+      </p>
       <Pass ticket={ticket} />
       <div className="flex justify-center gap-3 flex-wrap">
         <button className="secondary" onClick={done}>
-          Browse movies
+          Browse events
         </button>
         <button className="primary" onClick={tickets}>
           <TicketIcon size={18} />
@@ -90,6 +167,8 @@ export function MyTickets({
   const { data, error } = useQuery({
     queryKey: ["tickets", userId],
     queryFn: () => api.tickets.query(),
+    refetchInterval: 10000,
+    staleTime: 0,
   });
   return (
     <main className="wrap page narrow">
@@ -102,7 +181,7 @@ export function MyTickets({
 
           <p>Your tickets will appear here after you book.</p>
           <button className="primary mt-5" onClick={browse}>
-            Browse movies
+            Browse events
           </button>
         </div>
       )}

@@ -232,7 +232,7 @@ export function Theatre(props: Props) {
           <div className="legend">
             <span>Available</span>
             <span>Selected</span>
-            <span>Booked</span>
+            <span>Unavailable</span>
           </div>
         )}
       </div>

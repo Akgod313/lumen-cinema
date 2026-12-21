@@ -147,6 +147,7 @@ export async function scheduleEvent(ctx: Context, input: z.infer<typeof slot>) {
                 eq(events.revision, revision),
                 eq(halls.id, hallId),
                 sql`not exists(select 1 from performances p where p.hallId=${hallId} and p.start<${ends} and p.ends>${start})`,
+                sql`not exists(select 1 from holds h where h.hallId=${hallId} and h.performanceId is null and h.expires>${Date.now()})`,
                 sql`not exists(select 1 from admissions a where a.hallId=${hallId} and a.category is null and a.start<${ends} and a.start+10800000>${start})`,
               ),
             ),
@@ -168,12 +169,16 @@ export async function unschedule(ctx: Context, { id }: z.infer<typeof byId>) {
           eq(performances.id, id),
           gt(performances.start, Date.now()),
           sql`exists(select 1 from halls h where h.id=performances.hallId and h.companyId=${ctx.companyId})`,
+          sql`not exists(select 1 from holds h where h.performanceId=performances.id and h.expires>${Date.now()})`,
           sql`not exists(select 1 from admissions a where a.hallId=performances.hallId and a.start=performances.start)`,
         ),
       )
       .returning({ id: performances.id }),
   );
-  if (!row) conflict("Only upcoming shows without bookings can be removed.");
+  if (!row)
+    conflict(
+      "Only upcoming shows without bookings or active holds can be removed.",
+    );
   return row;
 }
 export function calendar(

@@ -97,6 +97,10 @@ export type Show = {
   id: string;
 };
 export type Ticket = {
+  entryCode?: string;
+  checkedAt?: number | null;
+  cancelledAt?: number | null;
+  ends?: number;
   film?: Film;
   category?: string | null;
   venue?: { name: string; city: string };
