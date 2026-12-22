@@ -1,4 +1,5 @@
 "use client";
+import { MotionLayer } from "./Motion";
 import { Widget } from "./Identity";
 import { tint, venuePath } from "@/lib/brand";
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
@@ -297,196 +298,210 @@ function Shell({ admin, clerk }: Props) {
           : {}),
       }}
     >
-      <Header
-        updates={
-          (inbox?.updates.length ?? 0) +
-          (inbox?.soon ?? 0) +
-          (inbox?.waiting.filter((w) => w.free > 0).length ?? 0)
-        }
-        company={program?.company}
-        city={program?.company.city}
-        user={user}
-        active={
-          admin
-            ? "admin"
-            : page.kind === "cinemas" ||
-                ("criteria" in page && page.criteria.room)
-              ? "cinemas"
-              : page.kind === "tickets"
-                ? "tickets"
-                : "movies"
-        }
-        go={go}
-        search={() =>
-          admin ? window.location.assign("/#search") : setOverlay("search")
-        }
-        onLogin={() => login("login")}
-        onProfile={clerk?.profile}
-        onLogout={() => logout.mutate()}
-      />
-      {(program?.company.brand?.headline ||
-        (program && program.company.id !== "lumen")) &&
-        !admin &&
-        page.kind !== "tickets" &&
-        program &&
-        !loadError && (
-          <div className="venue-banner">
-            <span>
-              {program.company.brand?.headline || program.company.name}
-            </span>
-            <span>{program.company.city} · Powered by Lumen</span>
-          </div>
-        )}
-      <Notice>{message(error || loadError || logout.error)}</Notice>
-      {error && clerk?.sessionId && (
-        <button className="link m-4" onClick={() => logout.mutate()}>
-          Sign out of Clerk
-        </button>
-      )}
-      <Suspense fallback={<Spinner />}>
-        {admin ? (
-          error ? null : user ? (
-            <Dashboard key={user.id} />
-          ) : session ? (
-            <main className="wrap page">
-              <section className="biz-welcome">
-                <span className="eyebrow">Lumen Business</span>
-                <h1>Run your cinema with Lumen</h1>
-                <p className="muted">
-                  Create a private workspace, set up your halls and manage
-                  bookings with your team.
-                </p>
-                <div className="biz-actions">
-                  <button className="primary" onClick={() => login("register")}>
-                    Create account
-                  </button>
-                  <button className="secondary" onClick={() => login("login")}>
-                    Sign in
-                  </button>
-                </div>
-                <p className="hint">
-                  Have an invitation? Sign in or create an account, then choose
-                  Join a team.
-                </p>
-              </section>
-            </main>
-          ) : (
-            <Spinner />
-          )
-        ) : (companyId || slug) &&
-          page.kind !== "tickets" &&
-          page.kind !== "confirmed" &&
-          (!program || loadError) ? (
-          loadError ? (
-            <main className="wrap page">
-              <a className="link" href="/">
-                Return to Lumen
-              </a>
-            </main>
-          ) : (
-            <Spinner />
-          )
-        ) : page.kind === "movies" ? (
-          <Movies
-            book={book}
-            inspect={(f) => setOverlay(f)}
-            program={program}
-          />
-        ) : page.kind === "confirmed" && user?.id === page.owner && !error ? (
-          <Confirmed
-            ticket={page.ticket}
-            done={() => go("movies")}
-            tickets={() => go("tickets")}
-          />
-        ) : page.kind === "tickets" && user && !error ? (
-          <MyTickets
-            inbox={inbox}
-            inboxError={message(alerts.error)}
-            browse={() => go("movies")}
-            userId={user.id}
-          />
-        ) : page.kind === "book" && program ? (
-          <Booking
-            key={page.selection.id}
-            company={program.company}
-            show={page.selection}
-            user={user}
-            initialSeats={page.restoredSeats}
-            initialCategory={page.restoredCategory}
-            signIn={(seats, category) => login("login", seats, category)}
-            back={() =>
-              navigate({
-                kind: "shows",
-                criteria: { ...page.criteria, day: date(page.selection.start) },
-              })
-            }
-            success={(ticket) => {
-              void client.invalidateQueries({ queryKey: ["program"] });
-              void client.invalidateQueries({ queryKey: ["inbox"] });
-              void client.invalidateQueries({ queryKey: ["tickets"] });
-              if (user) navigate({ kind: "confirmed", ticket, owner: user.id });
-            }}
-          />
-        ) : page.kind === "shows" && program ? (
-          <Showtimes
-            inbox={inbox}
-            signedIn={!!user}
-            signIn={() => login("login")}
-            program={program}
-            criteria={page.criteria}
-            choose={(selection, format) =>
-              navigate({
-                kind: "book",
-                criteria: { ...page.criteria, format },
-                selection,
-              })
-            }
-            back={() => go(page.criteria.film ? "movies" : "cinemas")}
-          />
-        ) : page.kind === "cinemas" && program ? (
-          <Cinemas
-            program={program}
-            choose={(room) => navigate({ kind: "shows", criteria: { room } })}
-          />
-        ) : (
-          !error && !loadError && <Spinner />
-        )}
-      </Suspense>
-      {!admin && page.kind !== "book" && (
-        <footer className="wrap end-credits">
-          <Logo />
-          <span>{program?.company.city} · All showtimes in IST</span>
-          <div>
-            <a href="/business">Lumen Business</a>
-            <button onClick={() => go("cinemas")}>Venues</button>
-            <button onClick={() => go("tickets")}>My tickets</button>
-            {!user && (
-              <button onClick={() => login("register")}>Create account</button>
-            )}
-          </div>
-        </footer>
-      )}
-      {overlay === "search" && (
-        <SearchBox
-          program={program}
-          close={close}
-          pick={(f) => setOverlay(f)}
+      <MotionLayer quiet={page.kind === "book" || !!overlay}>
+        <Header
+          updates={
+            (inbox?.updates.length ?? 0) +
+            (inbox?.soon ?? 0) +
+            (inbox?.waiting.filter((w) => w.free > 0).length ?? 0)
+          }
+          company={program?.company}
+          city={program?.company.city}
+          user={user}
+          active={
+            admin
+              ? "admin"
+              : page.kind === "cinemas" ||
+                  ("criteria" in page && page.criteria.room)
+                ? "cinemas"
+                : page.kind === "tickets"
+                  ? "tickets"
+                  : "movies"
+          }
+          go={go}
+          search={() =>
+            admin ? window.location.assign("/#search") : setOverlay("search")
+          }
+          onLogin={() => login("login")}
+          onProfile={clerk?.profile}
+          onLogout={() => logout.mutate()}
         />
-      )}
-      {!clerk &&
-        (overlay === "login" ||
-          overlay === "tickets" ||
-          (overlay === "register" && !user)) && (
-          <Login
-            initialRegister={overlay === "register"}
-            demo={session?.demo ?? false}
+        {(program?.company.brand?.headline ||
+          (program && program.company.id !== "lumen")) &&
+          !admin &&
+          page.kind !== "tickets" &&
+          program &&
+          !loadError && (
+            <div className="venue-banner">
+              <span>
+                {program.company.brand?.headline || program.company.name}
+              </span>
+              <span>{program.company.city} · Powered by Lumen</span>
+            </div>
+          )}
+        <Notice>{message(error || loadError || logout.error)}</Notice>
+        {error && clerk?.sessionId && (
+          <button className="link m-4" onClick={() => logout.mutate()}>
+            Sign out of Clerk
+          </button>
+        )}
+        <Suspense fallback={<Spinner />}>
+          {admin ? (
+            error ? null : user ? (
+              <Dashboard key={user.id} />
+            ) : session ? (
+              <main className="wrap page">
+                <section className="biz-welcome">
+                  <span className="eyebrow">Lumen Business</span>
+                  <h1>Run your cinema with Lumen</h1>
+                  <p className="muted">
+                    Create a private workspace, set up your halls and manage
+                    bookings with your team.
+                  </p>
+                  <div className="biz-actions">
+                    <button
+                      className="primary"
+                      onClick={() => login("register")}
+                    >
+                      Create account
+                    </button>
+                    <button
+                      className="secondary"
+                      onClick={() => login("login")}
+                    >
+                      Sign in
+                    </button>
+                  </div>
+                  <p className="hint">
+                    Have an invitation? Sign in or create an account, then
+                    choose Join a team.
+                  </p>
+                </section>
+              </main>
+            ) : (
+              <Spinner />
+            )
+          ) : (companyId || slug) &&
+            page.kind !== "tickets" &&
+            page.kind !== "confirmed" &&
+            (!program || loadError) ? (
+            loadError ? (
+              <main className="wrap page">
+                <a className="link" href="/">
+                  Return to Lumen
+                </a>
+              </main>
+            ) : (
+              <Spinner />
+            )
+          ) : page.kind === "movies" ? (
+            <Movies
+              book={book}
+              inspect={(f) => setOverlay(f)}
+              program={program}
+            />
+          ) : page.kind === "confirmed" && user?.id === page.owner && !error ? (
+            <Confirmed
+              ticket={page.ticket}
+              done={() => go("movies")}
+              tickets={() => go("tickets")}
+            />
+          ) : page.kind === "tickets" && user && !error ? (
+            <MyTickets
+              inbox={inbox}
+              inboxError={message(alerts.error)}
+              browse={() => go("movies")}
+              userId={user.id}
+            />
+          ) : page.kind === "book" && program ? (
+            <Booking
+              key={page.selection.id}
+              company={program.company}
+              show={page.selection}
+              user={user}
+              initialSeats={page.restoredSeats}
+              initialCategory={page.restoredCategory}
+              signIn={(seats, category) => login("login", seats, category)}
+              back={() =>
+                navigate({
+                  kind: "shows",
+                  criteria: {
+                    ...page.criteria,
+                    day: date(page.selection.start),
+                  },
+                })
+              }
+              success={(ticket) => {
+                void client.invalidateQueries({ queryKey: ["program"] });
+                void client.invalidateQueries({ queryKey: ["inbox"] });
+                void client.invalidateQueries({ queryKey: ["tickets"] });
+                if (user)
+                  navigate({ kind: "confirmed", ticket, owner: user.id });
+              }}
+            />
+          ) : page.kind === "shows" && program ? (
+            <Showtimes
+              inbox={inbox}
+              signedIn={!!user}
+              signIn={() => login("login")}
+              program={program}
+              criteria={page.criteria}
+              choose={(selection, format) =>
+                navigate({
+                  kind: "book",
+                  criteria: { ...page.criteria, format },
+                  selection,
+                })
+              }
+              back={() => go(page.criteria.film ? "movies" : "cinemas")}
+            />
+          ) : page.kind === "cinemas" && program ? (
+            <Cinemas
+              program={program}
+              choose={(room) => navigate({ kind: "shows", criteria: { room } })}
+            />
+          ) : (
+            !error && !loadError && <Spinner />
+          )}
+        </Suspense>
+        {!admin && page.kind !== "book" && (
+          <footer className="wrap end-credits">
+            <Logo />
+            <span>{program?.company.city} · All showtimes in IST</span>
+            <div>
+              <a href="/business">Lumen Business</a>
+              <button onClick={() => go("cinemas")}>Venues</button>
+              <button onClick={() => go("tickets")}>My tickets</button>
+              {!user && (
+                <button onClick={() => login("register")}>
+                  Create account
+                </button>
+              )}
+            </div>
+          </footer>
+        )}
+        {overlay === "search" && (
+          <SearchBox
+            program={program}
             close={close}
-            done={loggedIn}
+            pick={(f) => setOverlay(f)}
           />
         )}
-      {overlay && typeof overlay === "object" && (
-        <Details film={overlay} close={close} book={book} />
-      )}
+        {!clerk &&
+          (overlay === "login" ||
+            overlay === "tickets" ||
+            (overlay === "register" && !user)) && (
+            <Login
+              initialRegister={overlay === "register"}
+              demo={session?.demo ?? false}
+              close={close}
+              done={loggedIn}
+            />
+          )}
+        {overlay && typeof overlay === "object" && (
+          <Details film={overlay} close={close} book={book} />
+        )}
+      </MotionLayer>
     </div>
   );
 }

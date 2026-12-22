@@ -53,6 +53,24 @@ export function Showtimes({
         {film ? "Programme" : "Venues"}
       </button>
       <div className="film-head">
+        {film && (
+          <div
+            className="show-art"
+            aria-hidden="true"
+            style={{
+              backgroundImage:
+                "url(" +
+                JSON.stringify(
+                  artwork(
+                    film,
+                    !!film.theme ||
+                      ["interstellar", "batman", "dune"].includes(film.id),
+                  ),
+                ) +
+                ")",
+            }}
+          />
+        )}
         {film && <img src={artwork(film)} alt="" />}
         <div>
           <p className="eyebrow">Choose a showtime</p>

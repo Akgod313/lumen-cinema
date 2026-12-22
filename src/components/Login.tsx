@@ -33,7 +33,9 @@ export function Login({
         if (!auth.isPending) close();
       }}
     >
-      <img alt="" src="/mark.svg?v=7" width="34" className="mb-4" />
+      <div className="login-still">
+        <img alt="" src="/mark.svg?v=7" width="34" />
+      </div>
       <h2>{register ? "Create account" : "Sign in to Lumen"}</h2>
       <p className="muted mt-2">
         {register

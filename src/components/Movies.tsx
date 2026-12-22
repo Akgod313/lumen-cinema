@@ -1,3 +1,4 @@
+import { Atmosphere } from "./Motion";
 import { artwork, programmeFilms } from "@/lib/events";
 import { capacity } from "@/lib/seatPlan";
 import { useState } from "react";
@@ -5,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
+  ArrowUpRight,
   Ticket,
   Star,
   Search,
@@ -35,9 +37,16 @@ export function Meta({ film }: { film: Film }) {
           <i />
         </>
       )}
-      <span className="mono">{film.duration}</span>
+      {!!film.year && (
+        <>
+          <span>{film.year}</span>
+          <i />
+        </>
+      )}
+      <span>{film.duration}</span>
       <i />
-      {film.genre.join(", ")}
+      <span>{film.genre.join(" · ")}</span>
+      {film.certificate && <span className="cert">{film.certificate}</span>}
     </div>
   );
 }
@@ -71,7 +80,8 @@ export function Movies({
     ...originals.filter((f) => films.includes(f)),
   ].slice(0, 6);
   if (!featured.length) featured.push(...films.slice(0, 1));
-  const film = featured[slide] ?? featured[0];
+  const current = slide < featured.length ? slide : 0;
+  const film = featured[current];
   if (!film)
     return (
       <main className="wrap page">
@@ -88,19 +98,21 @@ export function Movies({
         )),
   );
   return (
-    <main className="wrap programme">
+    <main className="programme">
       <section className="hero" aria-label="Featured events">
-        <img
-          className={film.theme ? "art custom-art" : "art"}
-          key={film.id}
-          src={artwork(film, true)}
-          alt=""
-          fetchPriority="high"
-        />
-        <div className="hero-inner">
+        <div className="scene" key={film.id}>
+          <img
+            className={film.theme ? "art custom-art" : "art"}
+            src={artwork(film, true)}
+            alt=""
+            fetchPriority="high"
+          />
+          <Atmosphere scene={film.id} />
+        </div>
+        <div className="hero-inner wrap">
           <div className="hero-info" aria-live="polite" key={film.id}>
             <div className="eyebrow">
-              {film.kind ?? "Featured film"}{" "}
+              {film.kind ?? "Featured film"}
               {film.certificate && (
                 <span className="cert">{film.certificate}</span>
               )}
@@ -114,7 +126,7 @@ export function Movies({
               <BookButton onClick={() => book(film)} />
               <button className="secondary" onClick={() => inspect(film)}>
                 <Info size={19} />
-                Details
+                More info
               </button>
             </div>
           </div>
@@ -128,44 +140,54 @@ export function Movies({
                 className="circle"
                 aria-label="Previous title"
                 onClick={() =>
-                  setSlide((slide + featured.length - 1) % featured.length)
+                  setSlide((current + featured.length - 1) % featured.length)
                 }
               >
-                <ChevronLeft size={21} />
+                <ChevronLeft size={19} />
               </button>
-              <div className="pages">
+              <button
+                className="circle"
+                aria-label="Next title"
+                onClick={() => setSlide((current + 1) % featured.length)}
+              >
+                <ChevronRight size={19} />
+              </button>
+              <span className="counter mono">
+                {String(current + 1).padStart(2, "0")}
+                <span className="frame-track">
+                  <span
+                    style={{
+                      width: ((current + 1) * 100) / featured.length + "%",
+                    }}
+                  />
+                </span>
+                <span>{String(featured.length).padStart(2, "0")}</span>
+              </span>
+              <div className="frame-strip">
                 {featured.map((f, i) => (
                   <button
                     key={f.id}
                     aria-label={"Show " + f.title}
-                    aria-pressed={slide === i}
+                    title={f.title}
+                    aria-pressed={current === i}
                     onClick={() => setSlide(i)}
-                  />
+                  >
+                    <img alt="" src={artwork(f, true)} />
+                  </button>
                 ))}
               </div>
-              <button
-                className="circle"
-                aria-label="Next title"
-                onClick={() => setSlide((slide + 1) % featured.length)}
-              >
-                <ChevronRight size={21} />
-              </button>
-              <span className="counter mono">
-                {String(slide + 1).padStart(2, "0")}{" "}
-                <span>/ {String(featured.length).padStart(2, "0")}</span>
-              </span>
             </div>
           )}
         </div>
       </section>
-      <section className="collection">
+      <section className="wrap collection">
         <div className="section-head">
           <h2>
             {films.some((f) => f.kind && f.kind !== "Movie")
               ? "Upcoming"
               : "Now showing"}{" "}
             <span className="mono" aria-live="polite">
-              {visible.length}
+              {String(visible.length).padStart(2, "0")}
             </span>
           </h2>
           <div className="filters">
@@ -228,6 +250,12 @@ export function Movies({
               >
                 <div className="cover">
                   <img src={artwork(f)} alt={f.title} />
+                  {f.rating && !list && (
+                    <span className="poster-rating">
+                      <Star size={13} fill="currentColor" />
+                      {f.rating}
+                    </span>
+                  )}
 
                   <span className="quick">
                     <Ticket size={18} />
@@ -235,9 +263,12 @@ export function Movies({
                   </span>
                 </div>
                 <div className="poster-copy">
-                  <h3>{f.title}</h3>
+                  <h3>
+                    {f.title}
+                    {!list && <ArrowUpRight size={17} />}
+                  </h3>
                   <div className="poster-meta">
-                    {f.rating && (
+                    {list && f.rating && (
                       <span className="score">
                         <Star size={14} fill="currentColor" />
                         {f.rating}
