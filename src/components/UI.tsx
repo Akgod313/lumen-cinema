@@ -1,6 +1,7 @@
 "use client";
 
 import type { Program } from "@/lib/api";
+import { MotionControl } from "./Motion";
 import { Identity } from "./Identity";
 import { venuePath } from "@/lib/brand";
 import { displayContact } from "@/lib/contact";
@@ -171,6 +172,7 @@ export function Header({
           ))}
         </nav>
         <div className="nav-actions">
+          <MotionControl />
           <button
             aria-label="Search movies and events"
             className="search"

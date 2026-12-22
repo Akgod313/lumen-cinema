@@ -239,6 +239,7 @@ export default function Booking({
       </button>
       <div className="booking-title">
         <div>
+          <div className="eyebrow seat-title">{film.title}</div>
           <h1>Choose your seats</h1>
           <p className="muted">
             {hall.name} · {hall.format}{" "}

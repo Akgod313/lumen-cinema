@@ -215,6 +215,10 @@ export function MyTickets({
   });
   return (
     <main className="wrap page narrow">
+      <div className="eyebrow ticket-kicker">
+        <TicketIcon size={16} />
+        Your bookings
+      </div>
       <h1>My tickets</h1>
       <Notice>{inboxError}</Notice>
       {inbox && <Waits inbox={inbox} />}
@@ -227,7 +231,7 @@ export function MyTickets({
       <Notice>{message(error)}</Notice>
       {!data && !error && <Spinner />}
       {!data?.length && data && (
-        <div className="empty panel">
+        <div className="empty panel ticket-empty">
           <TicketIcon size={42} className="mx-auto mb-4 accent" />
 
           <p>Your tickets will appear here after you book.</p>
