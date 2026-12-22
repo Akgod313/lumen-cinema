@@ -299,6 +299,7 @@ function Shell({ admin, clerk }: Props) {
     >
       <Header
         updates={
+          (inbox?.updates.length ?? 0) +
           (inbox?.soon ?? 0) +
           (inbox?.waiting.filter((w) => w.free > 0).length ?? 0)
         }

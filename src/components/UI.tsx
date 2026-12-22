@@ -160,8 +160,8 @@ export function Header({
                   className="inbox-badge"
                   aria-label={
                     updates === 1
-                      ? "1 upcoming show or waitlist opening"
-                      : updates + " upcoming shows or waitlist openings"
+                      ? "1 ticket update"
+                      : updates + " ticket updates"
                   }
                 >
                   {updates}

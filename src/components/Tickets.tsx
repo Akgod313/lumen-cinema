@@ -1,3 +1,4 @@
+import { TicketHelp } from "./Support";
 import { Reminder, Review, Waits } from "./Engagement";
 import type { Result } from "@/lib/api";
 import { TicketStrip } from "./Identity";
@@ -15,7 +16,13 @@ import { useQuery } from "@tanstack/react-query";
 import { api, message } from "@/lib/api";
 import { filmById, type Ticket, date, time, money } from "@/lib/catalog";
 import { Notice, Spinner } from "./UI";
-function Pass({ ticket: t }: { ticket: Ticket }) {
+function Pass({
+  ticket: t,
+  unread = false,
+}: {
+  ticket: Ticket;
+  unread?: boolean;
+}) {
   const film = t.film ?? filmById(t.movieId);
   const [open, show] = useState(false);
   const status = t.cancelledAt
@@ -80,6 +87,7 @@ function Pass({ ticket: t }: { ticket: Ticket }) {
       </div>
       <Reminder ticket={t} />
       <Review ticket={t} />
+      <TicketHelp bookingId={t.bookingId} unread={unread} />
       {t.payment && <Invoice ticket={t} payment={t.payment} />}
       {t.cancelledAt ? (
         <p className="pass-options muted">
@@ -217,6 +225,13 @@ export function MyTickets({
     <main className="wrap page narrow">
       <h1>My tickets</h1>
       <Notice>{inboxError}</Notice>
+      {!!inbox?.updates.length && (
+        <p className="ops-unread" role="status">
+          New updates on {inbox.updates.length}{" "}
+          {inbox.updates.length === 1 ? "booking" : "bookings"}. Open Updates &
+          help on the marked tickets.
+        </p>
+      )}
       {inbox && <Waits inbox={inbox} />}
       {!!inbox?.soon && (
         <p className="hint">
@@ -246,7 +261,13 @@ export function MyTickets({
                 : Infinity;
             return soon(a) - soon(b) || b.bookedAt - a.bookedAt;
           })
-          .map((t) => <Pass key={t.bookingId} ticket={t} />)}
+          .map((t) => (
+            <Pass
+              key={t.bookingId}
+              ticket={t}
+              unread={inbox?.updates.includes(t.bookingId)}
+            />
+          ))}
     </main>
   );
 }

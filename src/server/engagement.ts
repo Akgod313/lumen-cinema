@@ -1,3 +1,4 @@
+import { unread } from "./operations";
 import { and, eq, desc, gt, isNull, isNotNull, lte, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -89,7 +90,7 @@ export async function leave(
 export async function inbox(ctx: MemberContext) {
   const userId = ctx.user.id,
     now = Date.now();
-  const [waiting, [status]] = await Promise.all([
+  const [waiting, [status], updates] = await Promise.all([
     query(ctx.db, "myWaits", { userId }, (db) =>
       db
         .select({
@@ -129,8 +130,13 @@ export async function inbox(ctx: MemberContext) {
           ),
         ),
     ),
+    unread(ctx),
   ]);
-  return { waiting, soon: status.soon };
+  return {
+    waiting,
+    soon: status.soon,
+    updates: updates.map((t) => t.bookingId),
+  };
 }
 export async function rate(
   ctx: MemberContext,

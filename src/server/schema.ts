@@ -243,6 +243,27 @@ export const testPayments = sqliteTable(
     index("company_activity").on(t.companyId, t.at),
   ],
 );
+// Message bodies are visible only in an authorised booking thread.
+export const activity = sqliteTable(
+  "activity",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    companyId: text()
+      .notNull()
+      .references(() => companies.id),
+    bookingId: text().references(() => passes.bookingId),
+    kind: text().notNull(),
+    at: integer().notNull(),
+    actor: text(),
+    topic: text(),
+    body: text(),
+    unread: integer().notNull().default(0),
+  },
+  (t) => [
+    index("activity_venue").on(t.companyId, t.id),
+    index("activity_ticket").on(t.bookingId, t.id),
+  ],
+);
 export const settings = sqliteTable("settings", {
   key: text().primaryKey(),
   value: text().notNull(),

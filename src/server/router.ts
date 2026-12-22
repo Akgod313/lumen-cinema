@@ -1,3 +1,4 @@
+import * as operations from "./operations";
 import * as engagement from "./engagement";
 import { giftLabel } from "../lib/engagement";
 import * as branding from "./branding";
@@ -281,6 +282,15 @@ export const appRouter = t.router({
       .input(changeScope.extend({ published: z.boolean() }))
       .mutation(({ ctx, input }) => business.publish(ctx, input)),
   }),
+  ticketUpdates: auth
+    .input(entry.bookingKey)
+    .query(({ ctx, input }) => operations.thread(ctx, input.bookingId)),
+  askVenue: auth
+    .input(operations.note)
+    .mutation(({ ctx, input }) => operations.writeNote(ctx, input)),
+  readUpdates: auth
+    .input(operations.receipt)
+    .mutation(({ ctx, input }) => operations.read(ctx, input)),
   inbox: auth.query(({ ctx }) => engagement.inbox(ctx)),
   waitJoin: auth
     .input(showKey)
@@ -584,6 +594,22 @@ export const appRouter = t.router({
     .input(entry.bookingKey)
     .mutation(({ ctx, input }) => entry.cancel(ctx, input.bookingId)),
   admin: t.router({
+    desk: admin.query(({ ctx }) => operations.desk(ctx, ctx.companyId)),
+    conversation: admin
+      .input(entry.bookingKey)
+      .query(({ ctx, input }) =>
+        operations.thread(ctx, input.bookingId, ctx.companyId),
+      ),
+    respond: admin
+      .input(operations.reply)
+      .mutation(({ ctx, input }) =>
+        operations.writeNote(ctx, input, ctx.companyId, input.resolve),
+      ),
+    audit: auth
+      .input(changeScope.merge(operations.page))
+      .query(({ ctx, input }) =>
+        operations.journal(ctx, input.companyId, input.before),
+      ),
     audience: auth
       .input(changeScope)
       .query(({ ctx, input }) => engagement.audience(ctx, input.companyId)),

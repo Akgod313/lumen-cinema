@@ -1394,3 +1394,128 @@ test("loyalty uses distinct completed visits, feedback is verified and venue tot
   assert.equal(member.terms?.promo, "Member rate");
   assert.equal(member.terms.discount, 28);
 });
+
+test("ticket updates follow a group through cancellation and read receipts never swallow a newer alert", async (t) => {
+  const { user, guest, admin, close, key } = await setup();
+  t.after(close);
+  const { bookingId } = await user.book({ ...key, seats: ["A1", "A2"] });
+  const ticket = { bookingId };
+  const first = await user.ticketUpdates(ticket);
+  assert.deepEqual(
+    first.entries.map((e) => e.kind),
+    ["confirmed"],
+  );
+  assert.deepEqual((await user.inbox()).updates, [bookingId]);
+  await assert.rejects(guest.ticketUpdates(ticket), { code: "UNAUTHORIZED" });
+  await assert.rejects(admin.ticketUpdates(ticket), { code: "NOT_FOUND" });
+  await user.cancel(ticket);
+  await user.readUpdates({ ...ticket, through: first.entries[0].id });
+  const log = await user.ticketUpdates(ticket);
+  assert.deepEqual(
+    log.entries.map((e) => e.kind),
+    ["confirmed", "cancelled"],
+  );
+  const through = log.entries.at(-1)!.id;
+  await admin.readUpdates({ ...ticket, through });
+  assert.deepEqual((await user.inbox()).updates, [bookingId]);
+  await user.readUpdates({ ...ticket, through });
+  assert.deepEqual((await user.inbox()).updates, []);
+});
+test("only ticket holders start support, venue staff reply once and resolved cases can reopen", async (t) => {
+  const { user, admin, close, key, guest } = await setup();
+  t.after(close);
+  const { bookingId } = await user.book({ ...key, seats: ["B1"] });
+  const scope = { companyId: "lumen" },
+    ticket = { bookingId };
+  const request = {
+    ...ticket,
+    last: 0,
+    topic: "Entry" as const,
+    body: "Is there step-free access?",
+  };
+  await assert.rejects(admin.admin.conversation({ ...scope, ...ticket }), {
+    code: "NOT_FOUND",
+  });
+  await assert.rejects(admin.askVenue(request), { code: "CONFLICT" });
+  await assert.rejects(guest.askVenue(request), { code: "UNAUTHORIZED" });
+  await assert.rejects(user.askVenue({ ...request, body: "    " }), {
+    code: "BAD_REQUEST",
+  });
+  await assert.rejects(user.askVenue({ ...request, body: "x".repeat(601) }), {
+    code: "BAD_REQUEST",
+  });
+  const first = await user.askVenue(request);
+  await assert.rejects(user.askVenue({ ...request, last: first.id }), {
+    code: "CONFLICT",
+  });
+  const queue = await admin.admin.desk(scope);
+  assert.equal(queue.cases[0].id, first.id);
+  assert.ok(!JSON.stringify(queue).includes(request.body));
+  const foreign = await user.business.create({
+    name: "Independent",
+    city: "Pune",
+  });
+  const other = { companyId: foreign.id };
+  assert.equal((await user.admin.desk(other)).cases.length, 0);
+  await assert.rejects(user.admin.conversation({ ...ticket, ...other }), {
+    code: "NOT_FOUND",
+  });
+  const reply = {
+    ...request,
+    last: first.id,
+    resolve: true,
+    body: "Use the east entrance.",
+  };
+  await assert.rejects(user.admin.respond({ ...reply, ...other }), {
+    code: "CONFLICT",
+  });
+  await assert.rejects(user.admin.respond({ ...reply, ...scope }), {
+    code: "FORBIDDEN",
+  });
+  const race = await Promise.allSettled([
+    admin.admin.respond({ ...reply, ...scope }),
+    admin.admin.respond({ ...reply, ...scope }),
+  ]);
+  assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+  const received = (await user.ticketUpdates(ticket)).entries.at(-1)!;
+  assert.equal(received.kind, "resolved");
+  assert.equal(received.body, reply.body);
+  assert.ok(!("actor" in received));
+  const journal = await admin.admin.audit(scope);
+  assert.equal(journal[0].kind, "resolved");
+  assert.ok(!JSON.stringify(journal).includes(reply.body));
+  assert.equal(
+    (await admin.admin.audit({ ...scope, before: journal[0].id }))[0].kind,
+    "request",
+  );
+  await user.askVenue({
+    ...request,
+    last: received.id,
+    body: "Is there a lift?",
+  });
+  assert.equal((await admin.admin.desk(scope)).cases[0].kind, "request");
+});
+test("workspace owners control activity history, managers can work cases and analysts cannot", async (t) => {
+  const { user, admin, close } = await setup();
+  t.after(close);
+  const scope = { companyId: "lumen" };
+  for (const role of ["analyst", "manager"] as const) {
+    const pending = await admin.business.invite({
+      ...scope,
+      label: "Ticket team",
+      role,
+    });
+    await user.business.join({ code: pending.code });
+    await assert.rejects(user.admin.audit(scope), { code: "FORBIDDEN" });
+    if (role === "analyst")
+      await assert.rejects(user.admin.desk(scope), { code: "FORBIDDEN" });
+    else assert.deepEqual((await user.admin.desk(scope)).cases, []);
+    const [member] = await admin.business.team(scope);
+    await admin.business.revoke({ ...scope, id: member.id });
+    await assert.rejects(user.admin.desk(scope), { code: "FORBIDDEN" });
+  }
+  assert.deepEqual(
+    (await admin.admin.audit(scope)).slice(0, 3).map((a) => a.kind),
+    ["revoked", "joined", "invited"],
+  );
+});

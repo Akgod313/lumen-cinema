@@ -1,3 +1,5 @@
+import { Operations, LaunchGuide } from "./Operations";
+import { Inbox } from "lucide-react";
 import { Audience } from "./Audience";
 import { Heart } from "lucide-react";
 import { Branding } from "./Branding";
@@ -46,6 +48,7 @@ const tabs = [
   "Check-in",
   "Finance",
   "Audience",
+  "Operations",
   "Branding",
   "Team",
 ] as const;
@@ -97,6 +100,7 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
             ScanLine,
             Wallet,
             Heart,
+            Inbox,
             Palette,
             UserPlus,
           ][i];
@@ -121,9 +125,14 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
       {tab !== "Events" && tab !== "Cinema halls" && (
         <h1>{tab === "Overview" ? "Overview" : tab}</h1>
       )}
+      {data && !error && tab === "Overview" && canManage && (
+        <LaunchGuide data={data} workspace={w} go={setTab} />
+      )}
       <Notice>{message(error)}</Notice>
       {error ? null : data ? (
-        tab === "Audience" ? (
+        tab === "Operations" ? (
+          <Operations workspace={w} />
+        ) : tab === "Audience" ? (
           <Audience workspace={w} />
         ) : tab === "Branding" ? (
           <Branding workspace={w} />
@@ -139,7 +148,11 @@ function DashboardView({ workspace: w }: { workspace: Workspace }) {
           />
         ) : tab === "Team" ? (
           <Team workspace={w} />
-        ) : tab === "Overview" && !data.rooms.length ? (
+        ) : tab === "Overview" &&
+          canManage &&
+          w.id !== "lumen" &&
+          !data.upcoming.length ? null : tab === "Overview" &&
+          !data.rooms.length ? (
           <section className="biz-empty panel">
             <Building2 size={34} />
             <h2>
